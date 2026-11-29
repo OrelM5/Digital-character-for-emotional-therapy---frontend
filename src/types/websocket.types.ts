@@ -1,11 +1,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // OWNER: Team Lead  |  DO NOT EDIT without Team Lead approval
-// Contract 1 (LOCKED): Team 5 Real-Time Orchestrator WebSocket Schema
-// Outbound WS is strictly handshake (`session.join`); steering & session end
-// are sent via Team 2 HTTP REST (`POST /sessions/:id/steering` & `/end`).
+// Team 5 Real-Time Orchestrator WebSocket Schema — contract-2-therapist.md (v1.0.0)
+// Endpoint: /ws/therapist?sessionId=<sessionId>
+// Note: Session lifecycle (start & end) is owned strictly by Team 2 REST API.
+// Do NOT include or send `session_start` or `session_end` over WebSocket.
 // ─────────────────────────────────────────────────────────────────────────────
-
-import type { TranscriptSpeaker } from './session.types';
 
 export type ConnectionStatus =
   | 'connecting'
@@ -14,49 +13,32 @@ export type ConnectionStatus =
   | 'reconnecting'
   | 'error';
 
-// ── Outbound WebSocket handshake (Client → Team 5 WS only) ───────────────
-export type ClientMessage = {
-  type: 'session.join';
+export type LiveSpeaker = 'CHILD' | 'CHARACTER' | 'SYSTEM';
+
+// ── Inbound WebSocket event (Team 5 → Team 1, flat JSON object) ──────────
+export interface TherapistTranscriptEvent {
   sessionId: string;
-  therapistId: string;
-  token: string;
-};
-
-// ── Inbound WebSocket stream (Team 5 WS → Client) ────────────────────────
-export interface TranscriptUpdatePayload {
-  sequenceNumber?: number;
-  speaker: TranscriptSpeaker;
-  content: string;
-  timestamp: string;
-  isFinal: boolean;
-  ttsDirectives?: string | null;
-  animationTriggerId?: string | null;
+  turnId?: string;
+  speaker: LiveSpeaker;
+  text: string;
+  animationTriggerId?: string;
+  timestampMs: number;
 }
 
-export interface EmotionDetectedPayload {
-  emotion: string;
-  confidence?: number;
-  timestamp: string;
-}
-
-export interface CharacterStatePayload {
-  state: 'idle' | 'listening' | 'thinking' | 'speaking';
-  animationTriggerId?: string | null;
-}
-
-export interface SessionEndedPayload {
+// ── UI display item (supports optimistic local THERAPIST_STEERING items) ─
+export interface LiveTranscriptItem {
+  id: string;
   sessionId: string;
-  endedAt: string;
+  turnId?: string;
+  speaker: LiveSpeaker | 'THERAPIST_STEERING';
+  text: string;
+  animationTriggerId?: string;
+  timestampMs: number;
 }
 
-export interface WsErrorPayload {
-  code?: string;
-  message: string;
-}
-
-export type ServerMessage =
-  | { type: 'transcript.update'; payload: TranscriptUpdatePayload }
-  | { type: 'emotion.detected'; payload: EmotionDetectedPayload }
-  | { type: 'character.state'; payload: CharacterStatePayload }
-  | { type: 'session.ended'; payload: SessionEndedPayload }
-  | { type: 'error'; payload: WsErrorPayload };
+// ── Outbound WebSocket control messages (Team 1 → Team 5) ────────────────
+export type TherapistControlMessage =
+  | { type: 'auth'; sessionId: string; token: string; timestampMs: number }
+  | { type: 'live_steering'; sessionId: string; instruction: string; timestampMs: number }
+  | { type: 'ping'; sessionId: string; timestampMs: number }
+  | { type: 'pong'; sessionId: string; timestampMs: number };

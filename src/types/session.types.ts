@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // OWNER: Team Lead  |  DO NOT EDIT without Team Lead approval
-// Contract 1 (LOCKED): Team 2 REST API — Sessions, Transcripts & Live Steering
+// Contract 1 (LOCKED): Team 2 REST API — Sessions & Transcripts
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type SessionStatus = 'CREATED' | 'ACTIVE' | 'COMPLETED';
@@ -46,16 +46,4 @@ export interface CreateSessionRequest {
 
 export interface UpdateSessionNotesRequest {
   therapistSessionNotes: string;
-}
-
-export interface LiveSteeringRequest {
-  instruction: string;
-  desiredTone?: string;
-  suggestedAnimationTriggerId?: string;
-}
-
-export interface LiveSteeringResponse {
-  sessionId: string;
-  status: 'FORWARDED';
-  forwardedAt: string;
 }

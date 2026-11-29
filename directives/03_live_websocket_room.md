@@ -1,18 +1,18 @@
-# SOP-03 · Live Session Control Room (Hybrid WebSocket + REST)
+# SOP-03 · Live Session Control Room (Team 5 WebSocket + Team 2 Lifecycle REST)
 **Owner:** Yishai | **AI Agent Scope:** `src/live-session/**` only
 
 ---
 
 ## Mission
-You own the real-time control room — the most critical feature for therapists during active sessions. This module implements our **Locked Contract 1 Hybrid Architecture**:
-- **Inbound Real-Time Stream (WebSocket via Team 5):** Streams live transcripts, detected emotions, character states, and session-end notifications.
-- **Outbound Controls (HTTP POST via Team 2 `apiClient`):** Sends covert live steering instructions and ends the session. **There is NO direct frontend connection to Team 3** (Team 2 forwards steering internally to Team 3's LLM).
+You own the real-time control room — the most critical feature for therapists during active sessions. This module implements our **Locked Real-Time Split**:
+- **Session Lifecycle (Start & End) via Team 2 REST (`apiClient`):** Session creation (`POST /api/v1/sessions`) and session termination (`POST /api/v1/sessions/:sessionId/end`) go strictly to Team 2.
+- **Live Transcript & Live Steering via Team 5 WebSocket (`contract-2-therapist.md` v1.0.0):** Connects to `/ws/therapist?sessionId=<sessionId>` for inbound real-time transcripts and outbound covert `live_steering` instructions. **There is NO direct frontend connection to Team 3.**
 
 ---
 
 ## Allowed Directories
 ```
-src/live-session/hooks/        ← WebSocket hook (Team 5 inbound stream)
+src/live-session/hooks/        ← WebSocket hook (Team 5 live transcript & steering)
 src/live-session/components/   ← LiveTranscript, LiveSteeringInput
 src/live-session/              ← LiveControlRoomPage.tsx
 ```
@@ -21,15 +21,16 @@ src/live-session/              ← LiveControlRoomPage.tsx
 
 ---
 
-## Business Requirements & Data Models (Contract 1 — LOCKED)
+## Business Requirements & Data Models (`contract-2-therapist.md` v1.0.0)
 
 ### Live Transcript
 - **Real-Time Dialogue:** Must display the real-time conversation between the child and the AI character as it happens.
-- **Schema Alignment:** Uses `speaker` (`'CHILD' | 'CHARACTER' | 'THERAPIST_STEERING'`), `content`, and `sequenceNumber`. Renders interim speech updates cleanly and distinguishes speaker roles visually.
+- **Schema Alignment:** Inbound messages are flat `TherapistTranscriptEvent` JSON objects (`sessionId`, `turnId?`, `speaker: 'CHILD' | 'CHARACTER' | 'SYSTEM'`, `text`, `animationTriggerId?`, `timestampMs`).
+- **UI Representation:** Uses `LiveTranscriptItem[]` to render all 4 speaker variants in RTL Hebrew: `CHILD`, `CHARACTER` (with optional `animationTriggerId` badge), `SYSTEM`, and optimistic `THERAPIST_STEERING`.
 
 ### Live Steering (Covert Therapist Intervention)
-- **Covert Real-Time Prompt Injection:** The therapist injects hidden instructions (`instruction`, optional `desiredTone`, optional `suggestedAnimationTriggerId`) via HTTP POST (`POST /sessions/:sessionId/steering`) without the child seeing or hearing the intervention.
-- **Optimistic UI:** On HTTP POST success (`LiveSteeringResponse` with `status: 'FORWARDED'`), show confirmation feedback and optimistically append a `THERAPIST_STEERING` entry to the local transcript view.
+- **Covert Real-Time Prompt Injection:** The therapist sends hidden free-text instructions (`instruction` — including any desired tone/topic guidance) via Team 5 WebSocket (`{ type: 'live_steering', sessionId, instruction, timestampMs }`) without the child seeing or hearing the intervention.
+- **Optimistic UI:** Because Team 5 does not echo `live_steering` back, `sendSteering(instruction)` immediately appends a local `LiveTranscriptItem` with `speaker: 'THERAPIST_STEERING'` and renders it with a `"נשלח ✓"` confirmation badge.
 
 ---
 
@@ -37,37 +38,38 @@ src/live-session/              ← LiveControlRoomPage.tsx
 
 ### WebSocket Hook (`useLiveSessionSocket`)
 - Use native browser `WebSocket` API (no `socket.io`, `ws` package, etc.).
-- Connect to: `${VITE_WS_BASE_URL}/sessions/:sessionId` (Team 5).
-- **Outbound WS is handshake ONLY:** Immediately send `session.join` (`{ type: 'session.join', sessionId, therapistId, token }`) on `onopen`.
-- **NEVER send steering instructions or `session.end` over WebSocket.**
-- Implement auto-reconnect with exponential backoff (up to 5 attempts) and expose `status: ConnectionStatus` (`'connecting' | 'connected' | 'disconnected' | 'reconnecting' | 'error'`) and `disconnect(): void`.
+- Connect to: `${VITE_WS_BASE_URL}/ws/therapist?sessionId=${encodeURIComponent(sessionId)}` (Team 5).
+- **Immediate Auth Frame on `onopen`:** Send `{ type: 'auth', sessionId, token, timestampMs: Date.now() }` using the token from `useAuthStore`.
+- **NEVER send `session_start` or `session_end` over WebSocket.** Session start (`POST /api/v1/sessions`) and session end (`POST /api/v1/sessions/:sessionId/end`) go strictly to Team 2 via `apiClient`.
+- Implement auto-reconnect with exponential backoff (up to 5 attempts) and expose `status: ConnectionStatus`, `messages: LiveTranscriptItem[]`, `sendSteering(instruction: string): boolean`, and `disconnect(): void`.
 - Clean up (`ws.close()` + clear reconnect timers) on unmount.
 
-### Inbound WebSocket Protocol (`ServerMessage` from Team 5)
-All messages are JSON following `@/types/websocket.types.ts`:
-- `{ type: 'transcript.update', payload: { sequenceNumber?, speaker, content, timestamp, isFinal, ttsDirectives?, animationTriggerId? } }` → update live transcript
-- `{ type: 'emotion.detected', payload: { emotion, confidence?, timestamp } }` → update emotion indicator
-- `{ type: 'character.state', payload: { state, animationTriggerId? } }` → update character state/animation indicator
-- `{ type: 'session.ended', payload: { sessionId, endedAt } }` → navigate to `/history`
-- `{ type: 'error', payload: { code?, message } }` → handle/log error
+### Inbound WebSocket Protocol (`TherapistTranscriptEvent` from Team 5)
+Flat JSON objects (NO `type` or `payload` wrapper) following `@/types/websocket.types.ts`:
+- `{ sessionId: string, turnId?: string, speaker: 'CHILD' | 'CHARACTER' | 'SYSTEM', text: string, animationTriggerId?: string, timestampMs: number }`
 
-### Outbound HTTP REST Controls (Team 2 via `apiClient`)
-- **Live Steering:** `POST /sessions/:sessionId/steering`
-  - Request: `LiveSteeringRequest` (`{ instruction: string; desiredTone?: string; suggestedAnimationTriggerId?: string }`)
-  - Response: `LiveSteeringResponse` (`{ sessionId: string; status: 'FORWARDED'; forwardedAt: string }`)
-- **End Session:** `POST /sessions/:sessionId/end`
+### Outbound WebSocket Protocol (`TherapistControlMessage` to Team 5)
+Discriminated union following `@/types/websocket.types.ts`:
+- `{ type: 'auth', sessionId: string, token: string, timestampMs: number }` — sent immediately on `onopen`
+- `{ type: 'live_steering', sessionId: string, instruction: string, timestampMs: number }` — sent via `sendSteering(instruction)`
+- `{ type: 'ping', sessionId: string, timestampMs: number }`
+- `{ type: 'pong', sessionId: string, timestampMs: number }`
+
+### Session Lifecycle Control (Team 2 REST via `apiClient`)
+- **Start Session:** `POST /api/v1/sessions` (handled in Session Setup)
+- **End Session:** `POST /api/v1/sessions/:sessionId/end` (via `apiClient.post(\`/sessions/${sessionId}/end\`)`)
   - Response: `Session` (with `status: 'COMPLETED'`)
   - After calling `/end`, call `disconnect()` on the WebSocket hook and navigate to `/history`.
 
 ### Live Transcript (`LiveTranscript`)
-- Display messages in a scrollable list with auto-scroll to the latest message.
-- Visually distinguish `CHILD`, `CHARACTER`, and `THERAPIST_STEERING` entries.
-- Show interim (`!isFinal`) transcripts with opacity/italic indicator.
+- Display `LiveTranscriptItem[]` in a scrollable list with auto-scroll to the latest message.
+- Format `timestampMs` with `new Date(item.timestampMs).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' })`.
+- Visually distinguish `CHILD`, `CHARACTER` (with optional `animationTriggerId` badge), `SYSTEM`, and `THERAPIST_STEERING` ("נשלח ✓") entries.
 
 ### Live Steering Input (`LiveSteeringInput`)
-- Submits `LiveSteeringRequest` via `apiClient.post('/sessions/' + sessionId + '/steering', payload)`.
-- Supports text instruction (`Enter` to submit, `Shift+Enter` for newline) and quick tone/animation presets.
-- Displays loading state, success/error confirmation feedback, and disables controls while disconnected or sending.
+- Accepts `onSendSteering: (instruction: string) => boolean` and `disabled?: boolean` (disabled whenever WS is not `'connected'`).
+- Single free-text input for `instruction` (`Enter` to submit, `Shift+Enter` for newline). Clears input on successful send and shows confirmation feedback.
+- Must NOT call `apiClient.post('/sessions/.../steering')`.
 
 ### TypeScript
 - No `any`. Import all shared types from `@/types/websocket.types.ts` and `@/types/session.types.ts`.
@@ -77,4 +79,4 @@ All messages are JSON following `@/types/websocket.types.ts`:
 ## Team Contracts
 - `LiveControlRoomPage` receives `sessionId` via `useParams`.
 - `VITE_WS_BASE_URL` from `.env.local` — do not hardcode URLs.
-- Session end calls `POST /sessions/:sessionId/end`, disconnects WS, and navigates to `/history`.
+- Session end calls `POST /sessions/:sessionId/end` on Team 2 REST, disconnects WS, and navigates to `/history`.

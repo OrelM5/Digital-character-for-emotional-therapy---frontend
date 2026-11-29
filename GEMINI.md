@@ -14,10 +14,10 @@
 - Monitor live sessions in real time using our **Locked Contract 1 Hybrid Architecture**
 - Review historical session archives (`SessionDetails`, `TranscriptMessage` keyed by `sequenceNumber`)
 
-**Team integrations (Contract 1 — LOCKED):**
-- **Team 2 (SpringBoot REST API via `apiClient` in `src/core/api/`):** Handles Auth (`/auth/login`, `/auth/register`, `/therapists/me`), Patients (`/patients`), Characters (`/characters`), Sessions (`/sessions`, `/sessions/:id/notes`), **and** Live Session outbound actions (`POST /sessions/:id/steering` and `POST /sessions/:id/end`). Team 2 forwards steering internally to Team 3's LLM — **the frontend has NO direct connection to Team 3**.
+**Team integrations (Contract 1 & Contract 2 — LOCKED):**
+- **Team 2 (SpringBoot REST API via `apiClient` in `src/core/api/`):** Handles Auth (`/auth/login`, `/auth/register`, `/therapists/me`), Patients (`/patients`), Characters (`/characters`), and Session Lifecycle (`/sessions`, `POST /sessions/:id/end`, `/sessions/:id/notes`). **The frontend has NO direct connection to Team 3.**
   - *Auth status:* Authentication is currently completely **MOCKED** via `useAuthStore` (`loginWithMock`) with fake JWT `"mock_jwt_token_12345"`. **Do not integrate Supabase.** Ilay's agent will swap to Team 2's SpringBoot Spring Security + JWT endpoints once ready.
-- **Team 5 (Real-Time Orchestrator WebSocket via `useLiveSessionSocket`):** Strictly inbound real-time stream (`${VITE_WS_BASE_URL}/sessions/:sessionId`) for transcripts, emotions, character states, and session-end events, plus the initial `session.join` handshake only. Do NOT send steering or session-end over WebSocket.
+- **Team 5 (Real-Time Orchestrator WebSocket via `useLiveSessionSocket` — `contract-2-therapist.md` v1.0.0):** Connects to `${VITE_WS_BASE_URL}/ws/therapist?sessionId=<sessionId>` with an immediate `auth` frame on `onopen`. Streams inbound flat `TherapistTranscriptEvent` messages and accepts outbound `live_steering` (plus `ping`/`pong`). Do NOT send `session_start` or `session_end` over WebSocket — session lifecycle is owned strictly by Team 2 REST.
 
 ---
 
