@@ -1,98 +1,44 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // OWNER: Team Lead  |  DO NOT EDIT without Team Lead approval
-// WebSocket Contract: matches Team 5 (Live Session WS server) message schema
+// Team 5 Real-Time Orchestrator WebSocket Schema — contract-2-therapist.md (v1.0.0)
+// Endpoint: /ws/therapist?sessionId=<sessionId>
+// Note: Session lifecycle (start & end) is owned strictly by Team 2 REST API.
+// Do NOT include or send `session_start` or `session_end` over WebSocket.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// ── Inbound messages (Server → Client) ───────────────────────────────────
-export type ServerMessageType =
-  | 'session.started'
-  | 'session.ended'
-  | 'transcript.update'
-  | 'emotion.detected'
-  | 'character.state'
+export type ConnectionStatus =
+  | 'connecting'
+  | 'connected'
+  | 'disconnected'
+  | 'reconnecting'
   | 'error';
 
-export interface BaseServerMessage {
-  type: ServerMessageType;
-  sessionId: string;
-  timestamp: number;           // Unix ms
-}
+export type LiveSpeaker = 'CHILD' | 'CHARACTER' | 'SYSTEM';
 
-export interface TranscriptUpdateMessage extends BaseServerMessage {
-  type: 'transcript.update';
-  speaker: 'child' | 'character';
+// ── Inbound WebSocket event (Team 5 → Team 1, flat JSON object) ──────────
+export interface TherapistTranscriptEvent {
+  sessionId: string;
+  turnId?: string;
+  speaker: LiveSpeaker;
   text: string;
-  isFinal: boolean;
+  animationTriggerId?: string;
+  timestampMs: number;
 }
 
-export interface EmotionDetectedMessage extends BaseServerMessage {
-  type: 'emotion.detected';
-  emotion: string;
-  confidence: number;
-  faceData?: Record<string, number>;
-}
-
-export interface CharacterStateMessage extends BaseServerMessage {
-  type: 'character.state';
-  currentEmotion: string;
-  isAnimating: boolean;
-}
-
-export interface SessionEndedMessage extends BaseServerMessage {
-  type: 'session.ended';
-  reason: 'natural' | 'therapist-ended' | 'error';
-}
-
-export interface WsErrorMessage extends BaseServerMessage {
-  type: 'error';
-  code: string;
-  message: string;
-}
-
-export type ServerMessage =
-  | TranscriptUpdateMessage
-  | EmotionDetectedMessage
-  | CharacterStateMessage
-  | SessionEndedMessage
-  | WsErrorMessage;
-
-// ── Outbound messages (Client → Server) ──────────────────────────────────
-export type ClientMessageType =
-  | 'session.join'
-  | 'session.end'
-  | 'steering.text'
-  | 'steering.emotion'
-  | 'character.command';
-
-export interface BaseClientMessage {
-  type: ClientMessageType;
+// ── UI display item (supports optimistic local THERAPIST_STEERING items) ─
+export interface LiveTranscriptItem {
+  id: string;
   sessionId: string;
+  turnId?: string;
+  speaker: LiveSpeaker | 'THERAPIST_STEERING';
+  text: string;
+  animationTriggerId?: string;
+  timestampMs: number;
 }
 
-export interface JoinSessionMessage extends BaseClientMessage {
-  type: 'session.join';
-  therapistId: string;
-  token: string;
-}
-
-export interface SteeringTextMessage extends BaseClientMessage {
-  type: 'steering.text';
-  text: string;                // Therapist's text injection for the character
-}
-
-export interface SteeringEmotionMessage extends BaseClientMessage {
-  type: 'steering.emotion';
-  emotion: string;
-  intensity: number;
-}
-
-export interface EndSessionMessage extends BaseClientMessage {
-  type: 'session.end';
-  therapistRemarks?: string;
-}
-
-export type ClientMessage =
-  | JoinSessionMessage
-  | SteeringTextMessage
-  | SteeringEmotionMessage
-  | EndSessionMessage;
+// ── Outbound WebSocket control messages (Team 1 → Team 5) ────────────────
+export type TherapistControlMessage =
+  | { type: 'auth'; sessionId: string; token: string; timestampMs: number }
+  | { type: 'live_steering'; sessionId: string; instruction: string; timestampMs: number }
+  | { type: 'ping'; sessionId: string; timestampMs: number }
+  | { type: 'pong'; sessionId: string; timestampMs: number };
