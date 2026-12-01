@@ -164,7 +164,8 @@ def check_websocket_hook_exists() -> None:
         ("exports useLiveSessionSocket", "useLiveSessionSocket"),
         ("uses native WebSocket", "new WebSocket("),
         ("handles reconnect", "reconnect"),
-        ("sends session.join", "session.join"),
+        ("sends auth frame", "type: 'auth'"),
+        ("sends live_steering", "type: 'live_steering'"),
     ]
     for desc, pattern in checks:
         found = pattern in content
