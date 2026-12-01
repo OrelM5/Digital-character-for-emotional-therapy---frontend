@@ -2,8 +2,7 @@
 
 > **Internal tool for child therapists** – manage patients, configure sessions, and monitor live emotional-therapy interactions through 3D animated characters.
 ---
-🌐 **Live Demo:** [Visit Live Application]([https://YOUR-SITE-URL.com](https://frontend-production-c6e70e29.up.railway.app/login))
-## Tech Stack
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Railway-0B0D0E?style=for-the-badge&logo=railway&logoColor=white)](https://frontend-production-c6e70e29.up.railway.app/login)
 
 | Layer | Technology |
 |---|---|
