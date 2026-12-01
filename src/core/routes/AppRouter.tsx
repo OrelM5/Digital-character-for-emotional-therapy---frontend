@@ -18,6 +18,7 @@ import { LiveControlRoomPage } from '@/live-session/LiveControlRoomPage';
 // ── Private Route Guard & Layout Wrapper ─────────────────────────────────
 function ProtectedLayout() {
   const { isAuthenticated, therapist, logout } = useAuthStore();
+
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
@@ -49,4 +50,3 @@ export function AppRouter() {
     </BrowserRouter>
   );
 }
-

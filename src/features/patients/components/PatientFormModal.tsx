@@ -1,33 +1,33 @@
-import { useState, useEffect, type FormEvent } from 'react';
-import { X, UserPlus, UserCheck, Sparkles, Shield } from 'lucide-react';
+import { useState, useEffect, useMemo, type FormEvent } from 'react';
+import { X, UserPlus, UserCheck, Sparkles, Shield, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import type { Patient, CreatePatientRequest } from '@/types/patient.types';
+import type { Character } from '@/types/character.types';
 
 export interface PatientFormModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: CreatePatientRequest) => Promise<void> | void;
   patient?: Patient | null;
+  availableCharacters?: Character[];
   loading?: boolean;
 }
-
-const CHARACTER_OPTIONS = [
-  { id: 'char_bobi', label: 'בובי הדובון' },
-  { id: 'char_lili', label: 'לילי השועלה' },
-  { id: 'char_oli', label: 'אולי הינשוף' },
-  { id: 'char_leo', label: 'ליאו האריה' },
-  { id: 'char_kai', label: 'קאי הדרקון' },
-];
 
 export function PatientFormModal({
   isOpen,
   onClose,
   onSubmit,
   patient,
+  availableCharacters,
   loading = false,
 }: PatientFormModalProps) {
   const isEditMode = Boolean(patient);
+
+  const characterOptions = useMemo(
+    () => (availableCharacters ?? []).map((c) => ({ id: c.id, label: c.name })),
+    [availableCharacters],
+  );
 
   const [displayAlias, setDisplayAlias] = useState('');
   const [personalDetails, setPersonalDetails] = useState('');
@@ -38,6 +38,7 @@ export function PatientFormModal({
   const [therapistNotes, setTherapistNotes] = useState('');
   const [preferredCharacterIds, setPreferredCharacterIds] = useState<string[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -61,6 +62,7 @@ export function PatientFormModal({
       setPreferredCharacterIds([]);
     }
     setErrors({});
+    setSubmitError(null);
   }, [patient, isOpen]);
 
   useEffect(() => {
@@ -124,10 +126,11 @@ export function PatientFormModal({
 
     try {
       setSubmitting(true);
+      setSubmitError(null);
       await onSubmit(data);
       onClose();
     } catch {
-      // errors handled by parent
+      setSubmitError('אירעה שגיאה בשמירת פרטי המטופל. אנא נסה שוב.');
     } finally {
       setSubmitting(false);
     }
@@ -174,6 +177,13 @@ export function PatientFormModal({
         </div>
 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
+          {submitError && (
+            <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-center gap-2 text-xs text-red-700">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{submitError}</span>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="md:col-span-2">
               <Input
@@ -231,25 +241,29 @@ export function PatientFormModal({
               <Sparkles className="w-4 h-4 text-therapy-medium" />
               דמויות מועדפות
             </label>
-            <div className="flex flex-wrap gap-2">
-              {CHARACTER_OPTIONS.map((char) => {
-                const selected = preferredCharacterIds.includes(char.id);
-                return (
-                  <button
-                    key={char.id}
-                    type="button"
-                    onClick={() => togglePreferredCharacter(char.id)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-                      selected
-                        ? 'bg-therapy-medium text-white border-therapy-medium'
-                        : 'bg-white text-gray-700 border-gray-300 hover:border-therapy-medium'
-                    }`}
-                  >
-                    {char.label}
-                  </button>
-                );
-              })}
-            </div>
+            {characterOptions.length === 0 ? (
+              <p className="text-xs text-gray-400">אין דמויות זמינות כרגע</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {characterOptions.map((char) => {
+                  const selected = preferredCharacterIds.includes(char.id);
+                  return (
+                    <button
+                      key={char.id}
+                      type="button"
+                      onClick={() => togglePreferredCharacter(char.id)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                        selected
+                          ? 'bg-therapy-medium text-white border-therapy-medium'
+                          : 'bg-white text-gray-700 border-gray-300 hover:border-therapy-medium'
+                      }`}
+                    >
+                      {char.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <Input

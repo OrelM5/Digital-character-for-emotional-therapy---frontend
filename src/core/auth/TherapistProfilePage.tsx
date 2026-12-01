@@ -1,14 +1,18 @@
-import { useState } from 'react';
-import { User, Save } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { User, Save, AlertCircle } from 'lucide-react';
 import { useAuthStore } from '@/core/store/useAuthStore';
-import { apiClient } from '@/core/api/axiosClient';
+import {
+  getCurrentTherapist,
+  updateCurrentTherapist,
+} from '@/core/api/authApi';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card } from '@/components/ui/Card';
 import type { UpdateTherapistProfileRequest } from '@/types/patient.types';
 
 export function TherapistProfilePage() {
-  const { therapist, updateProfile } = useAuthStore();
+  const { therapist, token, setAuth, updateProfile } = useAuthStore();
+
   const [fullName, setFullName] = useState(therapist?.fullName ?? '');
   const [specialty, setSpecialty] = useState(therapist?.specialty ?? '');
   const [therapeuticPreferences, setTherapeuticPreferences] = useState(
@@ -16,9 +20,36 @@ export function TherapistProfilePage() {
   );
   const [loading, setLoading] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    getCurrentTherapist()
+      .then((fresh) => {
+        if (!mounted) return;
+        setFullName(fresh.fullName ?? '');
+        setSpecialty(fresh.specialty ?? '');
+        setTherapeuticPreferences(
+          fresh.therapeuticPreferences ?? therapist?.therapeuticPreferences ?? '',
+        );
+        if (token) {
+          setAuth(token, therapist ? { ...therapist, ...fresh } : fresh);
+        }
+      })
+      .catch(() => {
+        // Keep existing cached profile if refresh fails
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [token]);
 
   async function handleSave() {
     setLoading(true);
+    setError(null);
+    setSaved(false);
+
     const payload: UpdateTherapistProfileRequest = {
       fullName: fullName.trim(),
       specialty: specialty.trim() || undefined,
@@ -26,14 +57,30 @@ export function TherapistProfilePage() {
     };
 
     try {
-      await apiClient.put('/therapists/me', payload);
-    } catch {
-      // Mock-friendly fallback while Team 2 backend is offline
-    } finally {
-      updateProfile(payload);
+      const updated = await updateCurrentTherapist(payload);
+      if (token) {
+        setAuth(
+          token,
+          therapist
+            ? {
+                ...therapist,
+                ...updated,
+                therapeuticPreferences: payload.therapeuticPreferences,
+              }
+            : {
+                ...updated,
+                therapeuticPreferences: payload.therapeuticPreferences,
+              },
+        );
+      } else {
+        updateProfile(payload);
+      }
       setSaved(true);
-      setLoading(false);
       setTimeout(() => setSaved(false), 3000);
+    } catch {
+      setError('אירעה שגיאה בשמירת הפרופיל. אנא נסה שוב.');
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -46,6 +93,13 @@ export function TherapistProfilePage() {
 
       <Card>
         <div className="space-y-4">
+          {error && (
+            <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-center gap-2 text-xs text-red-700">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
           <Input
             label="שם מלא"
             value={fullName}
