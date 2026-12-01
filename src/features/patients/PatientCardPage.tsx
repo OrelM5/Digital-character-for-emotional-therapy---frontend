@@ -101,7 +101,11 @@ export function PatientCardPage() {
                     : s.id}
                 </span>
                 <span className="text-gray-500">
-                  {s.status}
+                  {s.status === 'COMPLETED'
+                    ? 'הושלם'
+                    : s.status === 'ACTIVE'
+                    ? 'פעיל'
+                    : 'נוצר'}
                   {s.durationSeconds
                     ? ` · ${Math.round(s.durationSeconds / 60)} דקות`
                     : ''}

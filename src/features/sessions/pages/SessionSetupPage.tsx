@@ -71,14 +71,22 @@ export function SessionSetupPage({
         setPatients(patientsData);
         setCharacters(charactersData);
 
-        if (charactersData.length > 0 && !selectedCharacterId) {
-          setSelectedCharacterId(charactersData[0].id);
+        if (charactersData.length > 0) {
+          setSelectedCharacterId((prev) =>
+            charactersData.some((c) => c.id === prev) ? prev : charactersData[0].id,
+          );
+        } else {
+          setSelectedCharacterId('');
         }
 
         if (initialPatientId && patientsData.some((p) => p.id === initialPatientId)) {
           setSelectedPatientId(initialPatientId);
-        } else if (patientsData.length > 0 && !selectedPatientId) {
-          setSelectedPatientId(patientsData[0].id);
+        } else if (patientsData.length > 0) {
+          setSelectedPatientId((prev) =>
+            patientsData.some((p) => p.id === prev) ? prev : patientsData[0].id,
+          );
+        } else {
+          setSelectedPatientId('');
         }
       })
       .catch(() => {
@@ -274,7 +282,7 @@ export function SessionSetupPage({
                   <User className="w-4 h-4 text-therapy-medium" />
                   {selectedPatient.displayAlias}
                 </span>
-                <span className="text-gray-400">מזהה: {selectedPatient.id}</span>
+                <span className="text-gray-500">גיל {selectedPatient.age}</span>
               </div>
 
               <div className="text-gray-600 leading-relaxed">
@@ -360,9 +368,6 @@ export function SessionSetupPage({
                         <h3 className="font-bold text-gray-900 text-sm">
                           {character.name}
                         </h3>
-                        <span className="text-[11px] text-gray-400 font-mono">
-                          {character.unityModelAssetId}
-                        </span>
                       </div>
                     </div>
 
@@ -454,7 +459,7 @@ export function SessionSetupPage({
                 4
               </span>
               <h2 className="text-base font-bold text-gray-900">
-                נושאי מיקוד וטון שיחה רצוי (Focus Topics)
+                נושאי מיקוד וטון שיחה רצוי
               </h2>
             </div>
             <span className="text-xs text-gray-400">אופציונלי אך מומלץ</span>
@@ -496,7 +501,7 @@ export function SessionSetupPage({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-bold text-amber-950">
-                  גבולות רגישים ונושאים להימנעות (Safety Boundaries)
+                  גבולות רגישים ונושאים להימנעות
                 </h2>
                 <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-200/70 text-amber-900 border border-amber-300">
                   אבטחה ומוגנות

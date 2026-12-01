@@ -45,6 +45,16 @@ export function LiveControlRoomPage() {
   }
 
   const isConnected = status === 'connected';
+  const statusLabel =
+    status === 'connected'
+      ? 'מחובר'
+      : status === 'connecting'
+      ? 'מתחבר...'
+      : status === 'reconnecting'
+      ? 'מתחבר מחדש...'
+      : status === 'error'
+      ? 'שגיאת חיבור'
+      : 'מנותק';
 
   return (
     <div className="h-[calc(100vh-3rem)] flex flex-col">
@@ -66,13 +76,7 @@ export function LiveControlRoomPage() {
             ) : (
               <WifiOff className="w-3 h-3" />
             )}
-            {status === 'connected'
-              ? 'מחובר'
-              : status === 'connecting'
-              ? 'מתחבר...'
-              : status === 'reconnecting'
-              ? 'מתחבר מחדש...'
-              : 'מנותק'}
+            {statusLabel}
           </span>
         </div>
 
@@ -101,17 +105,11 @@ export function LiveControlRoomPage() {
 
         {/* Side status panel */}
         <div className="flex flex-col gap-4">
-          <Card title="מידע על הסשן">
+          <Card title="מידע על המפגש">
             <dl className="text-xs space-y-2 text-gray-600">
               <div className="flex justify-between">
-                <dt>מזהה סשן</dt>
-                <dd className="font-mono text-gray-500 truncate max-w-[120px]">
-                  {sessionId}
-                </dd>
-              </div>
-              <div className="flex justify-between">
                 <dt>סטטוס חיבור</dt>
-                <dd className="font-medium">{status}</dd>
+                <dd className="font-medium">{statusLabel}</dd>
               </div>
               <div className="flex justify-between">
                 <dt>הודעות בתמלול</dt>

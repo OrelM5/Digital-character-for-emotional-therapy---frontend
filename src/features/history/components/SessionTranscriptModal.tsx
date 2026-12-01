@@ -148,7 +148,7 @@ export function SessionTranscriptModal({
                   <Sparkles className="w-4 h-4" />
                 </div>
                 <h3 className="font-bold text-gray-900 text-sm">
-                  סיכום קליני חכם של המפגש (AI Summary)
+                  סיכום קליני של המפגש
                 </h3>
               </div>
               <span className="text-xs px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800 font-medium">
@@ -171,7 +171,7 @@ export function SessionTranscriptModal({
             <div className="flex items-center justify-between pb-2 border-b border-gray-100">
               <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
                 <MessageSquare className="w-4 h-4 text-therapy-medium" />
-                תמליל השיחה המלא (Verbatim Transcript)
+                תמליל השיחה המלא
               </h3>
               <span className="text-xs text-gray-400">
                 {session.transcript.length} הודעות והיגויים מוקלטים

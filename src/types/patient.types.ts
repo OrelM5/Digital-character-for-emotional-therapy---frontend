@@ -23,7 +23,8 @@ export interface RegisterRequest {
   email: string;
   password: string;
   fullName: string;
-  licenseNumber: string;
+  specialty?: string;
+  licenseNumber?: string;
 }
 
 export interface AuthResponse {

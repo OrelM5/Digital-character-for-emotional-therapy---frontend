@@ -25,7 +25,9 @@ import {
   createPatient,
   updatePatient,
 } from '../api/patientsApi';
+import { getCharacters } from '@/features/sessions/api/sessionSetupApi';
 import type { Patient, CreatePatientRequest } from '@/types/patient.types';
+import type { Character } from '@/types/character.types';
 
 export interface PatientsPageProps {
   onStartSession?: (patientId: string) => void;
@@ -36,6 +38,7 @@ export function PatientsPage({ onStartSession, onViewHistory }: PatientsPageProp
   const navigate = useNavigate();
 
   const [patients, setPatients] = useState<Patient[]>([]);
+  const [characters, setCharacters] = useState<Character[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +58,20 @@ export function PatientsPage({ onStartSession, onViewHistory }: PatientsPageProp
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    getCharacters()
+      .then((data) => {
+        if (mounted) setCharacters(data);
+      })
+      .catch(() => {
+        if (mounted) setCharacters([]);
+      });
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -256,12 +273,11 @@ export function PatientsPage({ onStartSession, onViewHistory }: PatientsPageProp
                       <p className="text-xs text-gray-500 mt-0.5 line-clamp-1">
                         {patient.personalDetails}
                       </p>
-                      <p className="text-[11px] text-gray-400 mt-0.5">
-                        מזהה: {patient.id}
-                        {patient.createdAt
-                          ? ` • נוצר: ${new Date(patient.createdAt).toLocaleDateString('he-IL')}`
-                          : ''}
-                      </p>
+                      {patient.createdAt && (
+                        <p className="text-[11px] text-gray-400 mt-0.5">
+                          נוצר: {new Date(patient.createdAt).toLocaleDateString('he-IL')}
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -347,6 +363,7 @@ export function PatientsPage({ onStartSession, onViewHistory }: PatientsPageProp
         onClose={handleCloseModal}
         onSubmit={handleSavePatient}
         patient={editingPatient}
+        availableCharacters={characters}
       />
     </div>
   );

@@ -30,7 +30,7 @@ export function LiveSteeringInput({
       setFeedback({ type: 'success', text: 'ההנחיה נשלחה בהצלחה לדמות' });
       setTimeout(() => setFeedback(null), 2500);
     } else {
-      setFeedback({ type: 'error', text: 'לא ניתן לשלוח — חיבור ה-WebSocket אינו פעיל.' });
+      setFeedback({ type: 'error', text: 'החיבור למפגש אינו פעיל כרגע.' });
     }
   }
 
@@ -49,7 +49,7 @@ export function LiveSteeringInput({
   return (
     <div className="bg-white border-t border-gray-200 p-4 space-y-2.5" dir="rtl">
       <div className="flex items-center justify-between text-xs">
-        <span className="font-semibold text-gray-700">הנחיה סמויה לדמות (Live Steering)</span>
+        <span className="font-semibold text-gray-700">הנחיה סמויה לדמות</span>
         {feedback && (
           <span
             className={`flex items-center gap-1 ${
@@ -88,7 +88,7 @@ export function LiveSteeringInput({
       {disabled && (
         <div className="flex items-center gap-2 text-xs text-orange-600 bg-orange-50 rounded-lg px-3 py-2">
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-          ממתין לחיבור WebSocket...
+          ממתין לחיבור למפגש החי...
         </div>
       )}
     </div>
