@@ -1,7 +1,7 @@
 # Therapist Back-Office
 
 > **Internal tool for child therapists** – manage patients, configure sessions, and monitor live emotional-therapy interactions through 3D animated characters.
-
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Visit_Site-2ea44f?style=for-the-badge&logo=vercel&logoColor=white)]([https://YOUR-SITE-URL.com](https://frontend-production-c6e70e29.up.railway.app/login))
 ---
 
 ## Tech Stack
