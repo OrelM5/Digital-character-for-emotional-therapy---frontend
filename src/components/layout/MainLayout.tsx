@@ -18,4 +18,3 @@ export function MainLayout({ therapistName, onLogout }: MainLayoutProps) {
     </div>
   );
 }
-

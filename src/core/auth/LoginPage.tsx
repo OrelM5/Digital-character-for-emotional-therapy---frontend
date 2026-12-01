@@ -1,60 +1,163 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogIn, Heart, Sparkles, ShieldCheck } from 'lucide-react';
+import axios from 'axios';
+import {
+  LogIn,
+  UserPlus,
+  Heart,
+  AlertCircle,
+} from 'lucide-react';
 import { useAuthStore } from '@/core/store/useAuthStore';
+import { loginTherapist, registerTherapist } from '@/core/api/authApi';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card } from '@/components/ui/Card';
 
+type AuthMode = 'login' | 'register';
+
+function extractAuthErrorMessage(err: unknown, mode: AuthMode): string {
+  if (axios.isAxiosError<{ message?: string; error?: string }>(err)) {
+    const status = err.response?.status;
+    const serverMessage = err.response?.data?.message || err.response?.data?.error;
+    if (status === 401) {
+      return 'אימייל או סיסמה שגויים. אנא בדוק את הפרטים ונסה שוב.';
+    }
+    if (status === 409) {
+      return 'כתובת האימייל כבר רשומה במערכת. נסה להתחבר.';
+    }
+    if (status === 400) {
+      return serverMessage || 'הנתונים שהוזנו אינם תקינים. אנא בדוק ונסה שוב.';
+    }
+    if (serverMessage) {
+      return serverMessage;
+    }
+    return 'לא ניתן להתחבר למערכת כרגע. בדוק את חיבור האינטרנט ונסה שוב.';
+  }
+  return mode === 'login'
+    ? 'אירעה שגיאה בתהליך ההתחברות. אנא נסה שוב.'
+    : 'אירעה שגיאה בתהליך ההרשמה. אנא נסה שוב.';
+}
+
 export function LoginPage() {
   const navigate = useNavigate();
-  const { loginWithMock, isLoading } = useAuthStore();
+  const setAuth = useAuthStore((state) => state.setAuth);
 
-  const [email, setEmail] = useState('sarah.levi@therapy.org');
-  const [password, setPassword] = useState('password123');
+  const [mode, setMode] = useState<AuthMode>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [specialty, setSpecialty] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  // Regular form submission using the mock flow until Team 2 REST API is ready
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    await loginWithMock(email);
-    navigate('/patients', { replace: true });
+  function switchMode(nextMode: AuthMode) {
+    setMode(nextMode);
+    setError(null);
   }
 
-  // Dev bypass button: directly triggers mock login with default therapist credentials
-  async function handleDevBypass() {
-    await loginWithMock();
-    navigate('/patients', { replace: true });
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+
+    try {
+      const authResponse =
+        mode === 'login'
+          ? await loginTherapist({
+              email: email.trim(),
+              password,
+            })
+          : await registerTherapist({
+              email: email.trim(),
+              password,
+              fullName: fullName.trim(),
+              specialty: specialty.trim() || undefined,
+            });
+
+      setAuth(authResponse.accessToken, authResponse.therapist);
+      navigate('/patients', { replace: true });
+    } catch (err) {
+      setError(extractAuthErrorMessage(err, mode));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-therapy-soft via-brand-50 to-white flex items-center justify-center p-4">
+    <div
+      dir="rtl"
+      className="min-h-screen bg-gradient-to-br from-therapy-soft via-brand-50 to-white flex items-center justify-center p-4"
+    >
       <Card padding="lg" className="w-full max-w-md shadow-xl border-gray-100">
         {/* Header */}
         <div className="flex flex-col items-center mb-6">
           <div className="bg-therapy-medium rounded-2xl p-3 mb-3 shadow-md">
             <Heart className="w-8 h-8 text-white" />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900">Therapist Back-Office</h1>
+          <h1 className="text-2xl font-bold text-gray-900">מרכז ניהול הטיפולים</h1>
           <p className="text-gray-500 mt-1 text-sm text-center">
-            מערכת ניהול טיפולים רגשיים מבוססי דמויות 3D
+            ניהול מטופלים, תכנון ומעקב אחר מפגשים טיפוליים
           </p>
         </div>
 
-        {/* Temporary Mock Flow Notification Banner */}
-        <div className="mb-6 bg-blue-50 border border-blue-200 rounded-xl p-3 flex items-start gap-2.5 text-xs text-blue-800">
-          <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-          <div>
-            <p className="font-semibold">מצב אימות פיתוח (Mock Auth)</p>
-            <p className="text-blue-700 mt-0.5">
-              האימות פועל כעת במצב Mock עם JWT מדומה עד לחיבור שרת SpringBoot של Team 2.
-            </p>
-          </div>
+        {/* Mode Tabs: Login / Register */}
+        <div className="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-xl mb-5">
+          <button
+            type="button"
+            onClick={() => switchMode('login')}
+            className={`py-2 text-xs font-semibold rounded-lg transition-colors ${
+              mode === 'login'
+                ? 'bg-white text-gray-900 shadow-xs'
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            התחברות
+          </button>
+          <button
+            type="button"
+            onClick={() => switchMode('register')}
+            className={`py-2 text-xs font-semibold rounded-lg transition-colors ${
+              mode === 'register'
+                ? 'bg-white text-gray-900 shadow-xs'
+                : 'text-gray-600 hover:text-gray-900'
+            }`}
+          >
+            הרשמה
+          </button>
         </div>
 
-        {/* Standard Form */}
+        {/* Error Alert */}
+        {error && (
+          <div className="mb-4 bg-red-50 border border-red-200 rounded-xl p-3 flex items-start gap-2 text-xs text-red-700">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {/* Login / Register Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
+          {mode === 'register' && (
+            <>
+              <Input
+                label="שם מלא *"
+                type="text"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                required
+                placeholder="לדוגמה: ד״ר שרה לוי"
+              />
+              <Input
+                label="תחום התמחות (אופציונלי)"
+                type="text"
+                value={specialty}
+                onChange={(e) => setSpecialty(e.target.value)}
+                placeholder="לדוגמה: CBT, חרדה חברתית, ADHD"
+              />
+            </>
+          )}
+
           <Input
-            label="אימייל מטפל/ת"
+            label="אימייל מטפל/ת *"
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -64,12 +167,12 @@ export function LoginPage() {
             placeholder="therapist@example.com"
           />
           <Input
-            label="סיסמה"
+            label="סיסמה *"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            autoComplete="current-password"
+            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
             dir="ltr"
             placeholder="••••••••"
           />
@@ -77,30 +180,13 @@ export function LoginPage() {
           <Button
             type="submit"
             fullWidth
-            loading={isLoading}
-            icon={<LogIn className="w-4 h-4" />}
+            loading={submitting}
+            disabled={submitting}
+            icon={mode === 'login' ? <LogIn className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
           >
-            כניסה למערכת
+            {mode === 'login' ? 'כניסה למערכת' : 'הרשמה וכניסה למערכת'}
           </Button>
         </form>
-
-        {/* Prominent Dev Bypass Section */}
-        <div className="mt-6 pt-5 border-t border-gray-100 space-y-2">
-          <Button
-            type="button"
-            variant="secondary"
-            fullWidth
-            loading={isLoading}
-            onClick={handleDevBypass}
-            icon={<Sparkles className="w-4 h-4 text-therapy-medium" />}
-            className="border-dashed border-2 border-therapy-medium/40 hover:border-therapy-medium bg-therapy-soft/40 hover:bg-therapy-soft"
-          >
-            כניסה מהירה למפתחים (Dev Bypass / Mock Login)
-          </Button>
-          <p className="text-[11px] text-center text-gray-400">
-            מייצר טוקן דמו (mock_jwt_token_12345) ללא אימות שרת
-          </p>
-        </div>
       </Card>
     </div>
   );
