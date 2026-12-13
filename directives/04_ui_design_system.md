@@ -47,6 +47,9 @@ All colors, fonts, and animations are defined in `tailwind.config.js`. Do not ha
 - Use `clsx` or string concatenation for conditional classes (avoid template literal complexity).
 - Responsive: mobile-first with `sm:`, `md:`, `lg:` breakpoints.
 
+### Layout Rules
+- The desktop shell (`MainLayout`) uses a decoupled `md:h-screen md:overflow-hidden` layout where `Sidebar` is sticky/fixed to the viewport height (`md:h-screen md:sticky md:top-0 shrink-0 flex flex-col`) with a pinned header and footer, and `<main>` scrolls independently (`flex-1 min-w-0 overflow-y-auto`).
+
 ### Component Checklist (before finishing any component)
 - [ ] TypeScript props interface exported
 - [ ] `className` prop accepted and merged (for extensibility)

@@ -22,9 +22,9 @@ export interface SidebarProps {
 
 export function Sidebar({ therapistName, onLogout }: SidebarProps) {
   return (
-    <aside className="w-64 min-h-screen bg-white border-l border-gray-200 flex flex-col shadow-sm">
+    <aside className="w-64 min-h-screen md:h-screen md:sticky md:top-0 shrink-0 bg-white border-l border-gray-200 flex flex-col shadow-sm">
       {/* Logo */}
-      <div className="p-5 border-b border-gray-200">
+      <div className="p-5 border-b border-gray-200 shrink-0">
         <div className="flex items-center gap-3">
           <div className="bg-therapy-medium rounded-lg p-2">
             <Heart className="w-5 h-5 text-white" />
@@ -37,7 +37,7 @@ export function Sidebar({ therapistName, onLogout }: SidebarProps) {
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 p-4 space-y-1">
+      <nav className="flex-1 overflow-y-auto p-4 space-y-1">
         {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
@@ -58,7 +58,7 @@ export function Sidebar({ therapistName, onLogout }: SidebarProps) {
       </nav>
 
       {/* User footer */}
-      <div className="p-4 border-t border-gray-200">
+      <div className="mt-auto shrink-0 p-4 border-t border-gray-200">
         {therapistName && (
           <div className="mb-3 px-3">
             <p className="text-xs text-gray-500">מחובר כ</p>
