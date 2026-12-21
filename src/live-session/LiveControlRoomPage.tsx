@@ -129,7 +129,7 @@ export function LiveControlRoomPage() {
           </Card>
           <LiveSteeringInput
             onSendSteering={sendSteering}
-            disabled={!isConnected}
+            disabled={!isConnected && !isSimulating}
           />
         </div>
 
