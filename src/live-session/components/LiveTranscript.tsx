@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { MessageCircle, Bot, ShieldAlert, Info } from 'lucide-react';
+import { MessageCircle, Bot, Info } from 'lucide-react';
 import type { LiveTranscriptItem } from '@/types/websocket.types';
 
 interface LiveTranscriptProps {
@@ -43,6 +43,22 @@ export function LiveTranscript({ messages }: LiveTranscriptProps) {
         {messages.map((item) => {
           const timeLabel = formatTime(item.timestampMs);
 
+          if (
+            item.speaker === 'THERAPIST_STEERING' ||
+            (item.speaker === 'SYSTEM' && item.text === 'ההוראה התקבלה')
+          ) {
+            return (
+              <div key={item.id} className="flex justify-center">
+                <div
+                  className="mx-auto w-fit max-w-[85%] rounded-lg px-3 py-1 bg-slate-800 text-white text-xs font-medium text-center shadow-sm whitespace-pre-wrap"
+                  dir="rtl"
+                >
+                  {item.text}
+                </div>
+              </div>
+            );
+          }
+
           if (item.speaker === 'SYSTEM') {
             return (
               <div key={item.id} className="flex justify-center">
@@ -50,24 +66,6 @@ export function LiveTranscript({ messages }: LiveTranscriptProps) {
                   <Info className="w-3.5 h-3.5 text-gray-500 shrink-0" />
                   <span>{item.text}</span>
                   <span className="text-[10px] text-gray-400 ms-1">{timeLabel}</span>
-                </div>
-              </div>
-            );
-          }
-
-          if (item.speaker === 'THERAPIST_STEERING') {
-            return (
-              <div key={item.id} className="flex justify-center">
-                <div className="max-w-[85%] rounded-xl px-3.5 py-2 text-xs bg-amber-50 border border-amber-200 text-amber-900 flex flex-col gap-1 shadow-xs">
-                  <div className="flex items-center gap-2">
-                    <ShieldAlert className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                    <strong className="font-semibold">הנחיית מטפל סמויה</strong>
-                    <span className="ms-auto text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5">
-                      נשלח ✓
-                    </span>
-                  </div>
-                  <p className="text-sm text-amber-950">{item.text}</p>
-                  <span className="text-[10px] text-amber-700/75 self-end">{timeLabel}</span>
                 </div>
               </div>
             );

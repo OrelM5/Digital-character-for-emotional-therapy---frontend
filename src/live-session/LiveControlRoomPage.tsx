@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Play, Square, StopCircle, Wifi, WifiOff } from 'lucide-react';
+import { StopCircle, Wifi, WifiOff } from 'lucide-react';
 import { apiClient } from '@/core/api/axiosClient';
 import { useLiveSessionSocket } from './hooks/useLiveSessionSocket';
 import { LiveTranscript } from './components/LiveTranscript';
@@ -21,8 +21,6 @@ export function LiveControlRoomPage() {
     sendSteering,
     disconnect,
     isSimulating,
-    startMockSession,
-    stopMockSession,
   } = useLiveSessionSocket(sessionId ?? '');
 
   const latestAnimationTriggerId = useMemo(() => {
@@ -84,40 +82,16 @@ export function LiveControlRoomPage() {
             )}
             {statusLabel}
           </span>
-          {isSimulating && (
-            <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-700 border border-indigo-200">
-              מצב סימולציה
-            </span>
-          )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={isSimulating ? stopMockSession : startMockSession}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-1 ${
-              isSimulating
-                ? 'bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200 focus:ring-amber-400'
-                : 'bg-indigo-600 text-white hover:bg-indigo-700 focus:ring-indigo-500'
-            }`}
-          >
-            {isSimulating ? (
-              <Square className="w-4 h-4" />
-            ) : (
-              <Play className="w-4 h-4" />
-            )}
-            {isSimulating ? 'עצור בדיקה' : 'בדיקת שיחה'}
-          </button>
-
-          <Button
-            variant="danger"
-            loading={endingSession}
-            onClick={handleEndSession}
-            icon={<StopCircle className="w-4 h-4" />}
-          >
-            סיים מפגש
-          </Button>
-        </div>
+        <Button
+          variant="danger"
+          loading={endingSession}
+          onClick={handleEndSession}
+          icon={<StopCircle className="w-4 h-4" />}
+        >
+          סיים מפגש
+        </Button>
       </div>
 
       {/* Main grid */}
