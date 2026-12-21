@@ -14,12 +14,70 @@ export interface LiveSessionSocketReturn {
   messages: LiveTranscriptItem[];
   sendSteering: (instruction: string) => boolean;
   disconnect: () => void;
+  isSimulating: boolean;
+  startMockSession: () => void;
+  stopMockSession: () => void;
 }
 
 const RAW_WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? 'ws://localhost:8001';
 const WS_BASE_URL = RAW_WS_BASE_URL.replace(/\/+$/, '');
 const RECONNECT_DELAY_MS = 3_000;
 const MAX_RECONNECT_ATTEMPTS = 5;
+const MOCK_MESSAGE_INTERVAL_MS = 1_800;
+
+interface MockTranscriptStep {
+  speaker: LiveSpeaker;
+  text: string;
+  animationTriggerId?: string;
+}
+
+const MOCK_TRANSCRIPT_SEQUENCE: readonly MockTranscriptStep[] = [
+  {
+    speaker: 'SYSTEM',
+    text: 'מצב סימולציה הופעל — החיבור למפגש מדמה שיחת WebSocket חיה.',
+  },
+  {
+    speaker: 'CHARACTER',
+    text: 'היי! איזה כיף לראות אותך היום. איך עבר עליך הבוקר?',
+    animationTriggerId: 'wave_hello',
+  },
+  {
+    speaker: 'CHILD',
+    text: 'היי... האמת שהיה קצת קשה בגן היום.',
+  },
+  {
+    speaker: 'CHARACTER',
+    text: 'תודה שסיפרת לי. מה קרה בגן שהרגיש לך קשה?',
+    animationTriggerId: 'empathetic_nod',
+  },
+  {
+    speaker: 'CHILD',
+    text: 'החבר שלי לא רצה לשחק איתי בקוביות והרגשתי קצת לבד.',
+  },
+  {
+    speaker: 'CHARACTER',
+    text: 'זה באמת יכול להרגיש לא נעים כשרוצים לשחק ומישהו אומר לא. איפה הרגשת את זה בגוף?',
+    animationTriggerId: 'curious_tilt',
+  },
+  {
+    speaker: 'CHILD',
+    text: 'בבטן... כאילו יש שם קשר קטן.',
+  },
+  {
+    speaker: 'CHARACTER',
+    text: 'אתה ממש חכם שאתה שם לב לזה. בוא ניקח יחד נשימה עמוקה וארוכה כדי לשחרר קצת את הקשר.',
+    animationTriggerId: 'gentle_breathe',
+  },
+  {
+    speaker: 'CHILD',
+    text: 'אוקיי... זה מרגיש קצת יותר טוב עכשיו.',
+  },
+  {
+    speaker: 'CHARACTER',
+    text: 'כל הכבוד! איזה רעיון יש לך לפעם הבאה שמישהו לא פנוי לשחק איתך?',
+    animationTriggerId: 'encouraging_smile',
+  },
+];
 
 const VALID_LIVE_SPEAKERS: ReadonlySet<LiveSpeaker> = new Set([
   'CHILD',
@@ -65,13 +123,36 @@ function isTherapistTranscriptEvent(data: unknown): data is TherapistTranscriptE
 export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn {
   const [status, setStatus] = useState<ConnectionStatus>('disconnected');
   const [messages, setMessages] = useState<LiveTranscriptItem[]>([]);
+  const [isSimulating, setIsSimulating] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectAttempts = useRef(0);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isSimulatingRef = useRef(false);
   const isMounted = useRef(true);
 
   const token = useAuthStore((state) => state.token);
+
+  const clearMockTimer = useCallback(() => {
+    if (mockTimerRef.current) {
+      clearTimeout(mockTimerRef.current);
+      mockTimerRef.current = null;
+    }
+  }, []);
+
+  const appendTranscriptEvent = useCallback((event: TherapistTranscriptEvent) => {
+    const item: LiveTranscriptItem = {
+      id: generateMessageId(event.turnId, event.speaker, event.timestampMs),
+      sessionId: event.sessionId,
+      turnId: event.turnId,
+      speaker: event.speaker,
+      text: event.text,
+      animationTriggerId: event.animationTriggerId,
+      timestampMs: event.timestampMs,
+    };
+    setMessages((prev) => [...prev, item]);
+  }, []);
 
   const connect = useCallback(() => {
     if (!token || !sessionId) return;
@@ -118,16 +199,7 @@ export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn
         }
 
         if (isTherapistTranscriptEvent(parsed)) {
-          const item: LiveTranscriptItem = {
-            id: generateMessageId(parsed.turnId, parsed.speaker, parsed.timestampMs),
-            sessionId: parsed.sessionId,
-            turnId: parsed.turnId,
-            speaker: parsed.speaker,
-            text: parsed.text,
-            animationTriggerId: parsed.animationTriggerId,
-            timestampMs: parsed.timestampMs,
-          };
-          setMessages((prev) => [...prev, item]);
+          appendTranscriptEvent(parsed);
         }
       } catch (err) {
         console.error('[WS] Failed to parse message:', err);
@@ -135,12 +207,12 @@ export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn
     };
 
     ws.onerror = () => {
-      if (!isMounted.current) return;
+      if (!isMounted.current || isSimulatingRef.current) return;
       setStatus('error');
     };
 
     ws.onclose = () => {
-      if (!isMounted.current) return;
+      if (!isMounted.current || isSimulatingRef.current) return;
 
       // Auto-reconnect with exponential backoff
       if (reconnectAttempts.current < MAX_RECONNECT_ATTEMPTS) {
@@ -152,7 +224,7 @@ export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn
         setStatus('disconnected');
       }
     };
-  }, [sessionId, token]);
+  }, [sessionId, token, appendTranscriptEvent]);
 
   useEffect(() => {
     isMounted.current = true;
@@ -161,6 +233,8 @@ export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn
 
     return () => {
       isMounted.current = false;
+      clearMockTimer();
+      isSimulatingRef.current = false;
       if (reconnectTimer.current) {
         clearTimeout(reconnectTimer.current);
         reconnectTimer.current = null;
@@ -168,17 +242,92 @@ export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn
       wsRef.current?.close();
       wsRef.current = null;
     };
-  }, [connect]);
+  }, [connect, clearMockTimer]);
+
+  const stopMockSession = useCallback(() => {
+    clearMockTimer();
+    isSimulatingRef.current = false;
+    setIsSimulating(false);
+    setMessages([]);
+    setStatus('disconnected');
+  }, [clearMockTimer]);
+
+  const startMockSession = useCallback(() => {
+    clearMockTimer();
+
+    // Pause real WebSocket & auto-reconnect while simulating
+    reconnectAttempts.current = MAX_RECONNECT_ATTEMPTS;
+    if (reconnectTimer.current) {
+      clearTimeout(reconnectTimer.current);
+      reconnectTimer.current = null;
+    }
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+
+    const activeSessionId = sessionId || 'mock-session-001';
+    isSimulatingRef.current = true;
+    setIsSimulating(true);
+    setMessages([]);
+    setStatus('connected');
+
+    let stepIndex = 0;
+
+    const emitNext = () => {
+      if (!isMounted.current || !isSimulatingRef.current) return;
+      const step = MOCK_TRANSCRIPT_SEQUENCE[stepIndex];
+      if (!step) return;
+
+      const mockEvent: TherapistTranscriptEvent = {
+        sessionId: activeSessionId,
+        turnId: `mock-turn-${stepIndex + 1}`,
+        speaker: step.speaker,
+        text: step.text,
+        animationTriggerId: step.animationTriggerId,
+        timestampMs: Date.now(),
+      };
+
+      if (isTherapistTranscriptEvent(mockEvent)) {
+        appendTranscriptEvent(mockEvent);
+      }
+
+      stepIndex += 1;
+      if (stepIndex < MOCK_TRANSCRIPT_SEQUENCE.length) {
+        mockTimerRef.current = setTimeout(emitNext, MOCK_MESSAGE_INTERVAL_MS);
+      }
+    };
+
+    emitNext();
+  }, [sessionId, clearMockTimer, appendTranscriptEvent]);
 
   const sendSteering = useCallback(
     (instruction: string): boolean => {
       const trimmed = instruction.trim();
-      const ws = wsRef.current;
-      if (!trimmed || !sessionId || !ws || ws.readyState !== WebSocket.OPEN) {
+      if (!trimmed) {
         return false;
       }
 
       const timestampMs = Date.now();
+
+      // In simulation mode, skip real ws.send and append optimistic item directly
+      if (isSimulatingRef.current) {
+        const optimisticItem: LiveTranscriptItem = {
+          id: generateMessageId(undefined, 'THERAPIST_STEERING', timestampMs),
+          sessionId: sessionId || 'mock-session-001',
+          speaker: 'THERAPIST_STEERING',
+          text: trimmed,
+          timestampMs,
+        };
+        setMessages((prev) => [...prev, optimisticItem]);
+        return true;
+      }
+
+      const ws = wsRef.current;
+      if (!sessionId || !ws || ws.readyState !== WebSocket.OPEN) {
+        return false;
+      }
+
       const steeringMessage: TherapistControlMessage = {
         type: 'live_steering',
         sessionId,
@@ -202,6 +351,9 @@ export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn
   );
 
   const disconnect = useCallback(() => {
+    clearMockTimer();
+    isSimulatingRef.current = false;
+    setIsSimulating(false);
     reconnectAttempts.current = MAX_RECONNECT_ATTEMPTS; // prevent auto-reconnect
     if (reconnectTimer.current) {
       clearTimeout(reconnectTimer.current);
@@ -210,7 +362,15 @@ export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn
     wsRef.current?.close();
     wsRef.current = null;
     setStatus('disconnected');
-  }, []);
+  }, [clearMockTimer]);
 
-  return { status, messages, sendSteering, disconnect };
+  return {
+    status,
+    messages,
+    sendSteering,
+    disconnect,
+    isSimulating,
+    startMockSession,
+    stopMockSession,
+  };
 }
