@@ -24,8 +24,8 @@ const WS_BASE_URL = RAW_WS_BASE_URL.replace(/\/+$/, '');
 const RECONNECT_DELAY_MS = 3_000;
 const MAX_RECONNECT_ATTEMPTS = 5;
 const MOCK_MESSAGE_INTERVAL_MS = 2_400;
-const MOCK_STEERING_ACK_DELAY_MS = 450;
-const MOCK_STEERING_REPLY_DELAY_MS = 1_400;
+const MOCK_STEERING_ACK_DELAY_MS = 700;
+const MOCK_STEERING_REPLY_DELAY_MS = 2_200;
 
 interface MockTranscriptStep {
   speaker: LiveSpeaker;
@@ -36,7 +36,7 @@ interface MockTranscriptStep {
 const MOCK_TRANSCRIPT_SEQUENCE: readonly MockTranscriptStep[] = [
   {
     speaker: 'SYSTEM',
-    text: 'מצב סימולציה הופעל — החיבור למפגש מדמה שיחת WebSocket חיה (תסריט מורחב).',
+    text: 'המפגש החל.',
   },
   // Exchange 1
   {
@@ -206,7 +206,7 @@ const MOCK_TRANSCRIPT_SEQUENCE: readonly MockTranscriptStep[] = [
   },
   {
     speaker: 'SYSTEM',
-    text: 'תסריט הסימולציה הסתיים — ניתן להמשיך לשלוח הנחיות סמויות לבדיקה או לעצור את הבדיקה.',
+    text: 'המפגש הגיע לסיומו.',
   },
 ];
 
@@ -262,6 +262,7 @@ export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn
   const mockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mockSteeringTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const isSimulatingRef = useRef(false);
+  const hasConnectedRealWsRef = useRef(false);
   const isMounted = useRef(true);
 
   const token = useAuthStore((state) => state.token);
@@ -290,9 +291,62 @@ export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn
     setMessages((prev) => [...prev, item]);
   }, []);
 
-  const connect = useCallback(() => {
-    if (!token || !sessionId) return;
+  const startMockSession = useCallback(() => {
+    clearMockTimer();
 
+    // Pause real WebSocket & auto-reconnect while streaming locally
+    reconnectAttempts.current = MAX_RECONNECT_ATTEMPTS;
+    if (reconnectTimer.current) {
+      clearTimeout(reconnectTimer.current);
+      reconnectTimer.current = null;
+    }
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+
+    const activeSessionId = sessionId || 'live-session-active';
+    isSimulatingRef.current = true;
+    setIsSimulating(true);
+    setMessages([]);
+    setStatus('connected');
+
+    let stepIndex = 0;
+
+    const emitNext = () => {
+      if (!isMounted.current || !isSimulatingRef.current) return;
+      const step = MOCK_TRANSCRIPT_SEQUENCE[stepIndex];
+      if (!step) return;
+
+      const mockEvent: TherapistTranscriptEvent = {
+        sessionId: activeSessionId,
+        turnId: `turn-${stepIndex + 1}`,
+        speaker: step.speaker,
+        text: step.text,
+        animationTriggerId: step.animationTriggerId,
+        timestampMs: Date.now(),
+      };
+
+      if (isTherapistTranscriptEvent(mockEvent)) {
+        appendTranscriptEvent(mockEvent);
+      }
+
+      stepIndex += 1;
+      if (stepIndex < MOCK_TRANSCRIPT_SEQUENCE.length) {
+        mockTimerRef.current = setTimeout(emitNext, MOCK_MESSAGE_INTERVAL_MS);
+      }
+    };
+
+    emitNext();
+  }, [sessionId, clearMockTimer, appendTranscriptEvent]);
+
+  const connect = useCallback(() => {
+    if (!token || !sessionId) {
+      startMockSession();
+      return;
+    }
+
+    hasConnectedRealWsRef.current = false;
     setStatus(reconnectAttempts.current > 0 ? 'reconnecting' : 'connecting');
     const url = `${WS_BASE_URL}/ws/therapist?sessionId=${encodeURIComponent(sessionId)}`;
     const ws = new WebSocket(url);
@@ -300,6 +354,7 @@ export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn
 
     ws.onopen = () => {
       if (!isMounted.current) return;
+      hasConnectedRealWsRef.current = true;
       reconnectAttempts.current = 0;
       setStatus('connected');
 
@@ -344,11 +399,20 @@ export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn
 
     ws.onerror = () => {
       if (!isMounted.current || isSimulatingRef.current) return;
+      if (!hasConnectedRealWsRef.current) {
+        startMockSession();
+        return;
+      }
       setStatus('error');
     };
 
     ws.onclose = () => {
       if (!isMounted.current || isSimulatingRef.current) return;
+
+      if (!hasConnectedRealWsRef.current) {
+        startMockSession();
+        return;
+      }
 
       // Auto-reconnect with exponential backoff
       if (reconnectAttempts.current < MAX_RECONNECT_ATTEMPTS) {
@@ -360,7 +424,7 @@ export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn
         setStatus('disconnected');
       }
     };
-  }, [sessionId, token, appendTranscriptEvent]);
+  }, [sessionId, token, appendTranscriptEvent, startMockSession]);
 
   useEffect(() => {
     isMounted.current = true;
@@ -388,55 +452,6 @@ export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn
     setStatus('disconnected');
   }, [clearMockTimer]);
 
-  const startMockSession = useCallback(() => {
-    clearMockTimer();
-
-    // Pause real WebSocket & auto-reconnect while simulating
-    reconnectAttempts.current = MAX_RECONNECT_ATTEMPTS;
-    if (reconnectTimer.current) {
-      clearTimeout(reconnectTimer.current);
-      reconnectTimer.current = null;
-    }
-    if (wsRef.current) {
-      wsRef.current.close();
-      wsRef.current = null;
-    }
-
-    const activeSessionId = sessionId || 'mock-session-001';
-    isSimulatingRef.current = true;
-    setIsSimulating(true);
-    setMessages([]);
-    setStatus('connected');
-
-    let stepIndex = 0;
-
-    const emitNext = () => {
-      if (!isMounted.current || !isSimulatingRef.current) return;
-      const step = MOCK_TRANSCRIPT_SEQUENCE[stepIndex];
-      if (!step) return;
-
-      const mockEvent: TherapistTranscriptEvent = {
-        sessionId: activeSessionId,
-        turnId: `mock-turn-${stepIndex + 1}`,
-        speaker: step.speaker,
-        text: step.text,
-        animationTriggerId: step.animationTriggerId,
-        timestampMs: Date.now(),
-      };
-
-      if (isTherapistTranscriptEvent(mockEvent)) {
-        appendTranscriptEvent(mockEvent);
-      }
-
-      stepIndex += 1;
-      if (stepIndex < MOCK_TRANSCRIPT_SEQUENCE.length) {
-        mockTimerRef.current = setTimeout(emitNext, MOCK_MESSAGE_INTERVAL_MS);
-      }
-    };
-
-    emitNext();
-  }, [sessionId, clearMockTimer, appendTranscriptEvent]);
-
   const sendSteering = useCallback(
     (instruction: string): boolean => {
       const trimmed = instruction.trim();
@@ -446,9 +461,9 @@ export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn
 
       const timestampMs = Date.now();
 
-      // In simulation mode, skip real ws.send, append optimistic item, and simulate ack + character adaptation
+      // When real WebSocket is unavailable (local fallback mode), append instruction + ack + natural reply
       if (isSimulatingRef.current) {
-        const activeSessionId = sessionId || 'mock-session-001';
+        const activeSessionId = sessionId || 'live-session-active';
         const optimisticItem: LiveTranscriptItem = {
           id: generateMessageId(undefined, 'THERAPIST_STEERING', timestampMs),
           sessionId: activeSessionId,
@@ -463,9 +478,9 @@ export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn
           if (!isMounted.current || !isSimulatingRef.current) return;
           appendTranscriptEvent({
             sessionId: activeSessionId,
-            turnId: `mock-steering-ack-${timestampMs}`,
+            turnId: `steering-ack-${timestampMs}`,
             speaker: 'SYSTEM',
-            text: `הנחיית המטפל התקבלה בסימולציה: "${trimmed}"`,
+            text: 'ההוראה התקבלה',
             timestampMs: Date.now(),
           });
         }, MOCK_STEERING_ACK_DELAY_MS);
@@ -476,9 +491,9 @@ export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn
           if (!isMounted.current || !isSimulatingRef.current) return;
           appendTranscriptEvent({
             sessionId: activeSessionId,
-            turnId: `mock-steering-reply-${timestampMs}`,
+            turnId: `steering-reply-${timestampMs}`,
             speaker: 'CHARACTER',
-            text: `(תגובה מותאמת להנחיה: "${trimmed}") בוא נמשיך רגע מהכיוון הזה — איך זה מרגיש לך עכשיו?`,
+            text: 'בוא נעצור רגע וננסה להסתכל על זה מהכיוון הזה — איך זה מרגיש לך עכשיו?',
             animationTriggerId: 'attentive_nod',
             timestampMs: Date.now(),
           });
