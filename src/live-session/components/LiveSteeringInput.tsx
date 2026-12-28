@@ -1,10 +1,13 @@
 import { useState, useRef, useEffect, type FormEvent, type KeyboardEvent } from 'react';
-import { Send, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Send, AlertCircle, CheckCircle2, Reply, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import type { LiveTranscriptItem } from '@/types/websocket.types';
 
 export interface LiveSteeringInputProps {
   onSendSteering: (instruction: string) => Promise<boolean>;
   disabled?: boolean;
+  quotedMessage?: LiveTranscriptItem | null;
+  onClearQuote?: () => void;
 }
 
 /**
@@ -14,6 +17,8 @@ export interface LiveSteeringInputProps {
 export function LiveSteeringInput({
   onSendSteering,
   disabled = false,
+  quotedMessage = null,
+  onClearQuote,
 }: LiveSteeringInputProps) {
   const [instruction, setInstruction] = useState('');
   const [sending, setSending] = useState(false);
@@ -21,6 +26,13 @@ export function LiveSteeringInput({
     null,
   );
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (quotedMessage && !disabled) {
+      textareaRef.current?.focus();
+    }
+  }, [quotedMessage, disabled]);
 
   useEffect(() => {
     return () => {
@@ -34,13 +46,18 @@ export function LiveSteeringInput({
     const trimmed = instruction.trim();
     if (!trimmed || disabled || sending) return;
 
+    const finalInstruction = quotedMessage
+      ? `בהתייחס לדברי ${quotedMessage.speaker === 'CHARACTER' ? 'הדמות' : 'הילד/ה'} ("${quotedMessage.content}"): ${trimmed}`
+      : trimmed;
+
     setSending(true);
     setFeedback(null);
 
     try {
-      const sent = await onSendSteering(trimmed);
+      const sent = await onSendSteering(finalInstruction);
       if (sent) {
         setInstruction('');
+        onClearQuote?.();
         setFeedback({ type: 'success', text: 'ההנחיה נשלחה בהצלחה לדמות' });
         if (feedbackTimerRef.current) {
           clearTimeout(feedbackTimerRef.current);
@@ -86,12 +103,39 @@ export function LiveSteeringInput({
         )}
       </div>
 
+      {quotedMessage && (
+        <div className="flex items-start gap-2 rounded-lg bg-therapy-soft/50 border-r-4 border-therapy-medium px-3 py-2 text-xs">
+          <Reply className="w-3.5 h-3.5 text-therapy-medium shrink-0 mt-0.5" />
+          <div className="flex-1 min-w-0">
+            <p className="font-semibold text-therapy-strong">
+              מתייחס לדברי {quotedMessage.speaker === 'CHARACTER' ? 'הדמות' : 'הילד/ה'}:
+            </p>
+            <p className="text-gray-700 truncate">{quotedMessage.content}</p>
+          </div>
+          {onClearQuote && (
+            <button
+              type="button"
+              onClick={onClearQuote}
+              aria-label="בטל ציטוט הודעה"
+              className="p-0.5 text-gray-400 hover:text-gray-700 rounded transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} className="flex gap-2">
         <textarea
+          ref={textareaRef}
           value={instruction}
           onChange={(e) => setInstruction(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="הקלד הנחיה סמויה לדמות (טון, נושא או תגובה רצויה)... Enter לשליחה"
+          placeholder={
+            quotedMessage
+              ? 'כתוב הערה או הנחיה לדמות ביחס להודעה המסומנת... Enter לשליחה'
+              : 'הקלד הנחיה סמויה לדמות (טון, נושא או תגובה רצויה)... Enter לשליחה'
+          }
           disabled={disabled || sending}
           rows={2}
           className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-50"

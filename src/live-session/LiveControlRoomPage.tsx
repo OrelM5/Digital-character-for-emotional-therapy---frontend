@@ -7,6 +7,10 @@ import {
   RefreshCw,
   AlertCircle,
   Clock,
+  Sparkles,
+  Target,
+  Compass,
+  ShieldAlert,
 } from 'lucide-react';
 import { apiClient } from '@/core/api/axiosClient';
 import { useLiveSessionSocket } from '@/live-session/hooks/useLiveSessionSocket';
@@ -15,6 +19,24 @@ import { LiveSteeringInput } from '@/live-session/components/LiveSteeringInput';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import type { Session, SessionDetails } from '@/types/session.types';
+import type { LiveTranscriptItem } from '@/types/websocket.types';
+
+const ANIMATION_LABELS_HE: Record<string, string> = {
+  idle: 'בהמתנה רגועה',
+  listen: 'מקשיבה בקשב',
+  think: 'חושבת ומתבוננת',
+  wave: 'מנופפת לשלום',
+  talk_warm: 'שיחה חמה ואמפתית',
+  talk_happy: 'שמחה ומעודדת',
+  talk_curious: 'סקרנית ומתעניינת',
+  talk_calm: 'טון רגוע ומרגיע',
+  clap: 'מחיאת כפיים ועידוד',
+  hug_gesture: 'מחווה חמה של חיבוק',
+};
+
+function formatAnimationLabel(triggerId: string): string {
+  return ANIMATION_LABELS_HE[triggerId] ?? triggerId;
+}
 
 function formatElapsed(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -23,14 +45,39 @@ function formatElapsed(totalSeconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function getOrInitSessionStartMs(sessionId: string | undefined): number {
+  if (!sessionId) return Date.now();
+  const key = `live-session-start:${sessionId}`;
+  try {
+    const stored = sessionStorage.getItem(key);
+    if (stored) {
+      const parsed = Number(stored);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        return parsed;
+      }
+    }
+    const now = Date.now();
+    sessionStorage.setItem(key, String(now));
+    return now;
+  } catch {
+    return Date.now();
+  }
+}
+
 export function LiveControlRoomPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
 
   const [sessionInfo, setSessionInfo] = useState<SessionDetails | null>(null);
+  const [quotedMessage, setQuotedMessage] = useState<LiveTranscriptItem | null>(null);
   const [endingSession, setEndingSession] = useState(false);
   const [endError, setEndError] = useState<string | null>(null);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [sessionStartMs, setSessionStartMs] = useState<number>(() =>
+    getOrInitSessionStartMs(sessionId),
+  );
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(() =>
+    Math.max(0, Math.floor((Date.now() - getOrInitSessionStartMs(sessionId)) / 1000)),
+  );
 
   const {
     status,
@@ -47,6 +94,10 @@ export function LiveControlRoomPage() {
     if (!sessionId) return;
     let mounted = true;
 
+    const initialStart = getOrInitSessionStartMs(sessionId);
+    setSessionStartMs(initialStart);
+    setElapsedSeconds(Math.max(0, Math.floor((Date.now() - initialStart) / 1000)));
+
     apiClient
       .get<SessionDetails>(`/sessions/${encodeURIComponent(sessionId)}`)
       .then((res) => {
@@ -55,7 +106,13 @@ export function LiveControlRoomPage() {
         if (res.data.startedAt) {
           const startedMs = Date.parse(res.data.startedAt);
           if (!Number.isNaN(startedMs)) {
+            setSessionStartMs(startedMs);
             setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedMs) / 1000)));
+            try {
+              sessionStorage.setItem(`live-session-start:${sessionId}`, String(startedMs));
+            } catch {
+              // Ignore storage quota errors
+            }
           }
         }
       })
@@ -68,14 +125,16 @@ export function LiveControlRoomPage() {
     };
   }, [sessionId]);
 
-  // Live session elapsed timer
+  // Live session elapsed timer anchored to sessionStartMs (survives refresh & HMR)
   useEffect(() => {
     if (sessionEnded) return;
-    const intervalId = setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
-    }, 1000);
+    const updateElapsed = () => {
+      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - sessionStartMs) / 1000)));
+    };
+    updateElapsed();
+    const intervalId = setInterval(updateElapsed, 1000);
     return () => clearInterval(intervalId);
-  }, [sessionEnded]);
+  }, [sessionEnded, sessionStartMs]);
 
   const latestAnimationTriggerId = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i -= 1) {
@@ -94,6 +153,11 @@ export function LiveControlRoomPage() {
     setEndError(null);
     try {
       await apiClient.post<Session>(`/sessions/${encodeURIComponent(sessionId)}/end`);
+      try {
+        sessionStorage.removeItem(`live-session-start:${sessionId}`);
+      } catch {
+        // Ignore storage errors
+      }
       disconnect();
       navigate('/history', { replace: true });
     } catch (err) {
@@ -204,71 +268,103 @@ export function LiveControlRoomPage() {
         {/* Transcript – spans 2 cols */}
         <div className="lg:col-span-2 flex flex-col min-h-0">
           <Card className="flex-1 overflow-hidden p-0">
-            <LiveTranscript messages={messages} isConnected={isConnected} />
+            <LiveTranscript
+              messages={messages}
+              isConnected={isConnected}
+              selectedMessageId={quotedMessage?.id ?? null}
+              onSelectMessage={(item) =>
+                setQuotedMessage((prev) => (prev?.id === item.id ? null : item))
+              }
+            />
           </Card>
           <LiveSteeringInput
             onSendSteering={sendSteering}
             disabled={sessionEnded}
+            quotedMessage={quotedMessage}
+            onClearQuote={() => setQuotedMessage(null)}
           />
         </div>
 
-        {/* Side status & session metadata panel */}
-        <div className="flex flex-col gap-4 overflow-y-auto">
-          <Card title="מידע על המפגש">
-            <dl className="text-xs space-y-2 text-gray-600">
-              <div className="flex justify-between">
-                <dt>סטטוס חיבור</dt>
-                <dd className="font-medium">{statusLabel}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt>משך מפגש</dt>
-                <dd className="font-mono font-medium">{formatElapsed(elapsedSeconds)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt>הודעות בתמלול</dt>
-                <dd className="font-medium">{messages.length}</dd>
-              </div>
-              {latestAnimationTriggerId && (
-                <div className="flex justify-between">
-                  <dt>אנימציה אחרונה</dt>
-                  <dd className="font-mono text-therapy-medium">
-                    {latestAnimationTriggerId}
-                  </dd>
+        {/* Side therapist-friendly panel */}
+        <div className="flex flex-col gap-3 overflow-y-auto">
+          {/* Character live state — concise & human-readable */}
+          <Card padding="md" className="border-gray-100">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-therapy-soft flex items-center justify-center">
+                  <Sparkles className="w-4 h-4 text-therapy-medium" />
                 </div>
-              )}
-            </dl>
+                <h2 className="text-sm font-semibold text-gray-900">מצב הדמות עכשיו</h2>
+              </div>
+              <span className="text-[11px] text-gray-400">
+                {messages.length} הודעות
+              </span>
+            </div>
+
+            <div className="rounded-xl bg-gray-50 border border-gray-100 px-3.5 py-2.5 flex items-center gap-2.5">
+              <span
+                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                  isConnected ? 'bg-therapy-medium animate-pulse-soft' : 'bg-gray-300'
+                }`}
+              />
+              <span className="text-sm font-medium text-gray-800">
+                {latestAnimationTriggerId
+                  ? formatAnimationLabel(latestAnimationTriggerId)
+                  : isConnected
+                  ? 'מוכנה לשיחה'
+                  : 'ממתינה לחיבור'}
+              </span>
+            </div>
           </Card>
 
-          {sessionInfo && (
-            <Card title="מטרות וגבולות המפגש">
-              <div className="space-y-3 text-xs text-gray-700">
-                {sessionInfo.sessionGoals && (
-                  <div>
-                    <p className="font-semibold text-gray-900 mb-0.5">מטרות המפגש</p>
-                    <p className="text-gray-600 whitespace-pre-wrap">
-                      {sessionInfo.sessionGoals}
-                    </p>
-                  </div>
-                )}
-                {sessionInfo.focusTopics && (
-                  <div>
-                    <p className="font-semibold text-gray-900 mb-0.5">נושאי מיקוד</p>
-                    <p className="text-gray-600 whitespace-pre-wrap">
-                      {sessionInfo.focusTopics}
-                    </p>
-                  </div>
-                )}
-                {sessionInfo.sensitiveBoundaries && (
-                  <div>
-                    <p className="font-semibold text-red-700 mb-0.5">גבולות ונושאים רגישים</p>
-                    <p className="text-gray-600 whitespace-pre-wrap">
-                      {sessionInfo.sensitiveBoundaries}
-                    </p>
-                  </div>
-                )}
-              </div>
-            </Card>
-          )}
+          {/* Session plan — only what the therapist needs during the live talk */}
+          {sessionInfo &&
+            (sessionInfo.sessionGoals ||
+              sessionInfo.focusTopics ||
+              sessionInfo.sensitiveBoundaries) && (
+              <Card padding="md" className="border-gray-100">
+                <h2 className="text-sm font-semibold text-gray-900 mb-3">
+                  מיקוד המפגש
+                </h2>
+                <div className="space-y-2.5 text-xs">
+                  {sessionInfo.sessionGoals && (
+                    <div className="rounded-xl bg-therapy-soft/45 border border-therapy-soft p-3">
+                      <div className="flex items-center gap-1.5 font-semibold text-therapy-strong mb-1">
+                        <Target className="w-3.5 h-3.5 shrink-0" />
+                        <span>מטרה</span>
+                      </div>
+                      <p className="text-gray-700 leading-relaxed whitespace-pre-wrap">
+                        {sessionInfo.sessionGoals}
+                      </p>
+                    </div>
+                  )}
+
+                  {sessionInfo.focusTopics && (
+                    <div className="rounded-xl bg-brand-50/70 border border-brand-100 p-3">
+                      <div className="flex items-center gap-1.5 font-semibold text-brand-700 mb-1">
+                        <Compass className="w-3.5 h-3.5 shrink-0" />
+                        <span>נושאים לשיחה</span>
+                      </div>
+                      <p className="text-gray-700 leading-relaxed whitespace-pre-wrap">
+                        {sessionInfo.focusTopics}
+                      </p>
+                    </div>
+                  )}
+
+                  {sessionInfo.sensitiveBoundaries && (
+                    <div className="rounded-xl bg-rose-50/80 border border-rose-200/80 p-3">
+                      <div className="flex items-center gap-1.5 font-semibold text-rose-700 mb-1">
+                        <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                        <span>גבולות רגישים</span>
+                      </div>
+                      <p className="text-rose-900/90 leading-relaxed whitespace-pre-wrap">
+                        {sessionInfo.sensitiveBoundaries}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </Card>
+            )}
         </div>
       </div>
     </div>

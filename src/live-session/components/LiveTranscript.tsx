@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { MessageCircle, Bot, Info, Check } from 'lucide-react';
+import { MessageCircle, Bot, Info, Check, Reply } from 'lucide-react';
 import type { LiveTranscriptItem } from '@/types/websocket.types';
 
 export interface LiveTranscriptProps {
   messages: LiveTranscriptItem[];
   isConnected?: boolean;
+  selectedMessageId?: string | null;
+  onSelectMessage?: (item: LiveTranscriptItem) => void;
 }
 
 function formatTime(timestampMs: number): string {
@@ -18,6 +20,8 @@ function formatTime(timestampMs: number): string {
 export function LiveTranscript({
   messages,
   isConnected = false,
+  selectedMessageId = null,
+  onSelectMessage,
 }: LiveTranscriptProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -86,10 +90,12 @@ export function LiveTranscript({
           }
 
           const isCharacter = item.speaker === 'CHARACTER';
+          const isSelected = selectedMessageId === item.id;
+
           return (
             <div
               key={item.id}
-              className={`flex gap-2 ${isCharacter ? 'flex-row-reverse' : ''}`}
+              className={`group flex gap-2 ${isCharacter ? 'flex-row-reverse' : ''}`}
             >
               <div
                 className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center ${
@@ -106,17 +112,34 @@ export function LiveTranscript({
               </div>
 
               <div
-                className={`max-w-[75%] rounded-xl px-3 py-2 text-sm ${
+                className={`max-w-[75%] rounded-xl px-3 py-2 text-sm transition-shadow ${
                   isCharacter
                     ? 'bg-therapy-soft text-therapy-strong'
                     : 'bg-white text-gray-800 border border-gray-200'
-                }`}
+                } ${isSelected ? 'ring-2 ring-therapy-medium shadow-md' : ''}`}
               >
                 <div className="flex items-center justify-between gap-3 mb-0.5">
                   <span className="text-[11px] font-semibold opacity-75">
                     {isCharacter ? 'דמות' : 'ילד/ה'}
                   </span>
-                  <span className="text-[10px] opacity-60">{timeLabel}</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] opacity-60">{timeLabel}</span>
+                    {onSelectMessage && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectMessage(item)}
+                        aria-label="התייחס להודעה בהנחיה"
+                        title="הער/התייחס להודעה זו"
+                        className={`p-1 rounded-md transition-colors ${
+                          isSelected
+                            ? 'bg-therapy-medium text-white'
+                            : 'opacity-0 group-hover:opacity-100 focus:opacity-100 text-gray-500 hover:bg-black/10 hover:text-gray-900'
+                        }`}
+                      >
+                        <Reply className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <p className="whitespace-pre-wrap">{item.content}</p>
                 {isCharacter && item.animationTriggerId && (
