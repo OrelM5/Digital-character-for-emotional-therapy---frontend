@@ -42,6 +42,18 @@ function resolveWsBaseUrl(): string {
 
 const WS_BASE_URL = resolveWsBaseUrl();
 
+function resolveSteeringApiBaseUrl(): string {
+  if (WS_BASE_URL.startsWith('wss://')) {
+    return `${WS_BASE_URL.replace(/^wss:\/\//, 'https://')}/api/v1`;
+  }
+  if (WS_BASE_URL.startsWith('ws://')) {
+    return `${WS_BASE_URL.replace(/^ws:\/\//, 'http://')}/api/v1`;
+  }
+  return `${WS_BASE_URL}/api/v1`;
+}
+
+const STEERING_API_BASE_URL = resolveSteeringApiBaseUrl();
+
 const VALID_SPEAKERS: ReadonlySet<LiveTranscriptSpeaker> = new Set([
   'CHILD',
   'CHARACTER',
@@ -378,7 +390,11 @@ export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn
       const payload: LiveSteeringRequest = { instruction: trimmed };
 
       try {
-        await apiClient.post(`/sessions/${encodeURIComponent(sessionId)}/steering`, payload);
+        await apiClient.post(
+          `/sessions/${encodeURIComponent(sessionId)}/steering`,
+          payload,
+          { baseURL: STEERING_API_BASE_URL },
+        );
         const optimisticItem: LiveTranscriptItem = {
           id: generateLocalId('steering', timestampMs),
           speaker: 'THERAPIST_STEERING',
