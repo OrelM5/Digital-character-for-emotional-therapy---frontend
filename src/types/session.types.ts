@@ -47,3 +47,7 @@ export interface CreateSessionRequest {
 export interface UpdateSessionNotesRequest {
   therapistSessionNotes: string;
 }
+
+export interface LiveSteeringRequest {
+  instruction: string;
+}
