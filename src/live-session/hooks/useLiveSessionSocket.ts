@@ -20,6 +20,9 @@ export interface LiveSessionSocketReturn {
   sendSteering: (instruction: string) => Promise<boolean>;
   reconnect: () => void;
   disconnect: () => void;
+  isSimulating: boolean;
+  startMockSession: () => void;
+  stopMockSession: () => void;
 }
 
 const DEFAULT_WS_BASE_URL = 'wss://team2-core-data-service-production.up.railway.app';
