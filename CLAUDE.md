@@ -14,10 +14,9 @@
 - Monitor live sessions in real time using our **Locked Contract 1 Hybrid Architecture**
 - Review historical session archives (`SessionDetails`, `TranscriptMessage` keyed by `sequenceNumber`)
 
-**Team integrations (Contract 1 & Contract 2 — LOCKED):**
-- **Team 2 (SpringBoot REST API via `apiClient` in `src/core/api/`):** Handles Auth (`/auth/login`, `/auth/register`, `/therapists/me`), Patients (`/patients`), Characters (`/characters`), and Session Lifecycle (`/sessions`, `POST /sessions/:id/end`, `/sessions/:id/notes`). **The frontend has NO direct connection to Team 3.**
-  - *Auth status:* Authentication is currently completely **MOCKED** via `useAuthStore` (`loginWithMock`) with fake JWT `"mock_jwt_token_12345"`. **Do not integrate Supabase.** Ilay's agent will swap to Team 2's SpringBoot Spring Security + JWT endpoints once ready.
-- **Team 5 (Real-Time Orchestrator WebSocket via `useLiveSessionSocket` — `contract-2-therapist.md` v1.0.0):** Connects to `${VITE_WS_BASE_URL}/ws/therapist?sessionId=<sessionId>` with an immediate `auth` frame on `onopen`. Streams inbound flat `TherapistTranscriptEvent` messages and accepts outbound `live_steering` (plus `ping`/`pong`). Do NOT send `session_start` or `session_end` over WebSocket — session lifecycle is owned strictly by Team 2 REST.
+**Team integrations (Contract 1 — Team 2 Unified REST + WebSocket):**
+- **Team 2 (SpringBoot REST API via `apiClient` in `src/core/api/`):** Handles Auth (`/auth/login`, `/auth/register`, `/therapists/me`), Patients (`/patients`), Characters (`/characters`), Session Lifecycle (`/sessions`, `GET /sessions/:id`, `POST /sessions/:id/end`, `/sessions/:id/notes`), and Covert Live Steering (`POST /sessions/:id/steering`). **The frontend has NO direct connection to Team 3 or Team 5.**
+- **Team 2 (Live Session WebSocket via `useLiveSessionSocket`):** Connects to `${VITE_WS_BASE_URL}/ws/sessions/<sessionId>` (plain JSON, no STOMP) with an immediate `{ type: 'AUTH', token }` frame on `onopen`, receives `AUTH_OK`, `TRANSCRIPT_ENTRY` (backlog + real-time messages keyed by `sequenceNumber`), `SESSION_ENDED`, and supports `PING`/`PONG`.
 
 ---
 
@@ -131,7 +130,7 @@
 | Variable | Used By | Description |
 |---|---|---|
 | `VITE_API_BASE_URL` | Vite proxy | Team 2 REST API base URL |
-| `VITE_WS_BASE_URL` | WS hook | Team 5 WebSocket server URL |
+| `VITE_WS_BASE_URL` | WS hook | Team 2 WebSocket server base URL (`/ws/sessions/{sessionId}`) |
 | `VITE_APP_ENV` | App | `development` / `production` |
 
 Copy `.env.example` to `.env.local` to get started.
