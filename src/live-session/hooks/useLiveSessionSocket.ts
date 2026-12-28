@@ -1,420 +1,328 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
+import { apiClient } from '@/core/api/axiosClient';
 import { useAuthStore } from '@/core/store/useAuthStore';
+import type { LiveSteeringRequest } from '@/types/session.types';
 import type {
+  ClientWsMessage,
   ConnectionStatus,
-  LiveSpeaker,
   LiveTranscriptItem,
-  TherapistControlMessage,
-  TherapistTranscriptEvent,
+  LiveTranscriptSpeaker,
+  ServerWsEvent,
+  WsTranscriptEntryData,
 } from '@/types/websocket.types';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 export interface LiveSessionSocketReturn {
   status: ConnectionStatus;
   messages: LiveTranscriptItem[];
-  sendSteering: (instruction: string) => boolean;
+  sessionEnded: boolean;
+  errorMessage: string | null;
+  sendSteering: (instruction: string) => Promise<boolean>;
+  reconnect: () => void;
   disconnect: () => void;
   isSimulating: boolean;
   startMockSession: () => void;
   stopMockSession: () => void;
 }
 
-const RAW_WS_BASE_URL = import.meta.env.VITE_WS_BASE_URL ?? 'ws://localhost:8001';
-const WS_BASE_URL = RAW_WS_BASE_URL.replace(/\/+$/, '');
+const DEFAULT_WS_BASE_URL = 'wss://team2-core-data-service-production.up.railway.app';
 const RECONNECT_DELAY_MS = 3_000;
 const MAX_RECONNECT_ATTEMPTS = 5;
-const MOCK_MESSAGE_INTERVAL_MS = 2_400;
-const MOCK_STEERING_ACK_DELAY_MS = 700;
-const MOCK_STEERING_REPLY_DELAY_MS = 2_200;
+const PING_INTERVAL_MS = 25_000;
+const AUTH_FAILURE_CLOSE_CODES = new Set([1008, 4001, 4003]);
 
-interface MockTranscriptStep {
-  speaker: LiveSpeaker;
-  text: string;
-  animationTriggerId?: string;
+function resolveWsBaseUrl(): string {
+  const raw = (import.meta.env.VITE_WS_BASE_URL || DEFAULT_WS_BASE_URL).trim();
+  const cleaned = raw.replace(/\/+$/, '');
+  if (cleaned.startsWith('https://')) {
+    return cleaned.replace(/^https:\/\//, 'wss://');
+  }
+  if (cleaned.startsWith('http://')) {
+    return cleaned.replace(/^http:\/\//, 'ws://');
+  }
+  return cleaned;
 }
 
-const MOCK_TRANSCRIPT_SEQUENCE: readonly MockTranscriptStep[] = [
-  {
-    speaker: 'SYSTEM',
-    text: 'המפגש החל.',
-  },
-  // Exchange 1
-  {
-    speaker: 'CHARACTER',
-    text: 'היי! איזה כיף לראות אותך היום. איך עבר עליך הבוקר?',
-    animationTriggerId: 'wave_hello',
-  },
-  {
-    speaker: 'CHILD',
-    text: 'היי... האמת שהיה לי בוקר קצת מוזר וקשה.',
-  },
-  // Exchange 2
-  {
-    speaker: 'CHARACTER',
-    text: 'תודה שאתה משתף אותי. רוצה לספר לי מה הפך את הבוקר לקשה?',
-    animationTriggerId: 'empathetic_nod',
-  },
-  {
-    speaker: 'CHILD',
-    text: 'כשהגעתי לכיתה החבר הכי טוב שלי לא התייחס אליי.',
-  },
-  // Exchange 3
-  {
-    speaker: 'CHARACTER',
-    text: 'וואו, זה בטח ממש הפתיע ולא היה נעים. מה עבר לך בראש באותו רגע?',
-    animationTriggerId: 'curious_tilt',
-  },
-  {
-    speaker: 'CHILD',
-    text: 'חשבתי שאולי הוא כועס עליי בגלל אתמול.',
-  },
-  // Exchange 4
-  {
-    speaker: 'CHARACTER',
-    text: 'ומה קרה אתמול שגרם לך לחשוב ככה?',
-    animationTriggerId: 'gentle_listen',
-  },
-  {
-    speaker: 'CHILD',
-    text: 'רבנו קצת בהפסקה על התור בכדורגל. אחר כך כבר הלכתי הביתה.',
-  },
-  // Exchange 5
-  {
-    speaker: 'CHARACTER',
-    text: 'אני מבין לגמרי למה זה ישב לך בראש. איפה הרגשת את זה בגוף היום?',
-    animationTriggerId: 'empathetic_nod',
-  },
-  {
-    speaker: 'CHILD',
-    text: 'הרגשתי כזה קשר בבטן, ולא הצלחתי להתרכז בשיעור הראשון.',
-  },
-  // Exchange 6
-  {
-    speaker: 'CHARACTER',
-    text: 'אתה ממש שם לב לתחושות שלך בגוף, וזה סופר חשוב. בוא ניקח יחד נשימה עמוקה וארוכה כדי לשחרר קצת את הקשר.',
-    animationTriggerId: 'gentle_breathe',
-  },
-  {
-    speaker: 'CHILD',
-    text: 'אוקיי... *נושם עמוק*... זה קצת עוזר.',
-  },
-  // Exchange 7
-  {
-    speaker: 'CHARACTER',
-    text: 'כל הכבוד! עכשיו כשהגוף טיפה יותר רגוע, אתה חושב שיש עוד סיבה שהוא לא דיבר איתך בבוקר?',
-    animationTriggerId: 'curious_tilt',
-  },
-  {
-    speaker: 'CHILD',
-    text: 'אולי הוא פשוט היה עייף... או שהוא גם היה נבוך בגלל הריב.',
-  },
-  // Exchange 8
-  {
-    speaker: 'CHARACTER',
-    text: 'וואו, איזה מחשבה חכמה! לפעמים גם חברים מרגישים נבוכים ולא יודעים איך להתחיל לדבר.',
-    animationTriggerId: 'encouraging_smile',
-  },
-  {
-    speaker: 'CHILD',
-    text: 'כן, גם אני לא ידעתי מה להגיד לו כשהסתכלתי עליו.',
-  },
-  // Exchange 9
-  {
-    speaker: 'CHARACTER',
-    text: 'אם היית יכול לגשת אליו בהפסקה ולשלוח לו סימן קטן של שלום, מה היית אומר?',
-    animationTriggerId: 'warm_gesture',
-  },
-  {
-    speaker: 'CHILD',
-    text: 'אולי... "היי, אתה רוצה לשחק היום בהפסקה?"',
-  },
-  // Exchange 10
-  {
-    speaker: 'CHARACTER',
-    text: 'זה משפט פשוט, אמיץ וברור. איך זה מרגיש לך להגיד אותו בקול רם?',
-    animationTriggerId: 'proud_clap',
-  },
-  {
-    speaker: 'CHILD',
-    text: 'קצת מלחיץ, אבל גם יותר טוב מלהישאר לבד.',
-  },
-  // Exchange 11
-  {
-    speaker: 'CHARACTER',
-    text: 'אני ממש גאה בך שאתה מוכן לנסות למרות הלחץ. מה תעשה אם הוא יגיד שהוא עדיין לא מוכן לשחק?',
-    animationTriggerId: 'gentle_listen',
-  },
-  {
-    speaker: 'CHILD',
-    text: 'אולי אלך לשחק עם נועם ואנסה שוב מחר.',
-  },
-  // Exchange 12
-  {
-    speaker: 'CHARACTER',
-    text: 'יש לך תוכנית ב\' מעולה! זה מראה שיש לך הרבה אפשרויות ואתה לא תקוע.',
-    animationTriggerId: 'encouraging_smile',
-  },
-  {
-    speaker: 'CHILD',
-    text: 'תודה... האמת שאני מרגיש יותר רגוע עכשיו.',
-  },
-  // Exchange 13
-  {
-    speaker: 'CHARACTER',
-    text: 'בכנות, מה עזר לך הכי הרבה בשיחה שלנו עד עכשיו?',
-    animationTriggerId: 'curious_tilt',
-  },
-  {
-    speaker: 'CHILD',
-    text: 'הנשימה בהתחלה, וגם שחשבתי שאולי הוא פשוט נבוך ולא כועס.',
-  },
-  // Exchange 14
-  {
-    speaker: 'CHARACTER',
-    text: 'זכרת גם את הכלי בגוף וגם את הכלי במחשבה! איפה הקשר בבטן עכשיו מ-1 עד 10?',
-    animationTriggerId: 'empathetic_nod',
-  },
-  {
-    speaker: 'CHILD',
-    text: 'בהתחלה היה 8... עכשיו זה בערך 3.',
-  },
-  // Exchange 15
-  {
-    speaker: 'CHARACTER',
-    text: 'מ-8 ל-3 זו ירידה מדהימה שעשית לגמרי בעצמך. איך בא לך לחגוג את ההתקדמות הזו?',
-    animationTriggerId: 'happy_bounce',
-  },
-  {
-    speaker: 'CHILD',
-    text: 'הייתי רוצה לצייר מגרש כדורגל גדול עם שנינו משחקים.',
-  },
-  // Exchange 16
-  {
-    speaker: 'CHARACTER',
-    text: 'רעיון מקסים! בוא נסיים עם משפט כוח קטן שתיקח איתך למחר. מה תרצה לומר לעצמך?',
-    animationTriggerId: 'warm_gesture',
-  },
-  {
-    speaker: 'CHILD',
-    text: 'שאני אמיץ, שאני יכול לנשום כשאני לחוץ, ושהכל יהיה בסדר.',
-  },
-  // Exchange 17
-  {
-    speaker: 'CHARACTER',
-    text: 'זה משפט כוח מושלם. תודה שדיברת איתי היום ושתפת בכזאת כנות!',
-    animationTriggerId: 'wave_hello',
-  },
-  {
-    speaker: 'SYSTEM',
-    text: 'המפגש הגיע לסיומו.',
-  },
-];
+const WS_BASE_URL = resolveWsBaseUrl();
 
-const VALID_LIVE_SPEAKERS: ReadonlySet<LiveSpeaker> = new Set([
+const VALID_SPEAKERS: ReadonlySet<LiveTranscriptSpeaker> = new Set([
   'CHILD',
   'CHARACTER',
+  'THERAPIST_STEERING',
   'SYSTEM',
 ]);
 
-function generateMessageId(turnId: string | undefined, speaker: string, timestampMs: number): string {
-  if (turnId) {
-    return `${turnId}-${speaker}-${timestampMs}`;
+function parseTimestampMs(raw: string | number | undefined): number {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    return raw < 1_000_000_000_000 ? raw * 1000 : raw;
   }
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
+  if (typeof raw === 'string') {
+    const parsed = Date.parse(raw);
+    if (!Number.isNaN(parsed)) {
+      return parsed;
+    }
   }
-  return `${speaker}-${timestampMs}-${Math.random().toString(36).slice(2, 10)}`;
+  return Date.now();
 }
 
-function isTherapistTranscriptEvent(data: unknown): data is TherapistTranscriptEvent {
-  if (typeof data !== 'object' || data === null) return false;
-  const candidate = data as Record<string, unknown>;
+function generateLocalId(prefix: string, timestampMs: number): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${timestampMs}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function isTranscriptEntryData(value: unknown): value is WsTranscriptEntryData {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Record<string, unknown>;
   return (
-    typeof candidate.sessionId === 'string' &&
+    typeof candidate.sequenceNumber === 'number' &&
     typeof candidate.speaker === 'string' &&
-    VALID_LIVE_SPEAKERS.has(candidate.speaker as LiveSpeaker) &&
-    typeof candidate.text === 'string' &&
-    typeof candidate.timestampMs === 'number'
+    VALID_SPEAKERS.has(candidate.speaker as LiveTranscriptSpeaker) &&
+    typeof candidate.content === 'string' &&
+    (typeof candidate.timestamp === 'string' || typeof candidate.timestamp === 'number')
   );
+}
+
+function parseServerWsEvent(raw: unknown): ServerWsEvent | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const candidate = raw as Record<string, unknown>;
+  const type = candidate.type;
+
+  if (type === 'AUTH_OK' && typeof candidate.sessionId === 'string') {
+    return { type: 'AUTH_OK', sessionId: candidate.sessionId };
+  }
+  if (type === 'AUTH_ERROR') {
+    return {
+      type: 'AUTH_ERROR',
+      message: typeof candidate.message === 'string' ? candidate.message : undefined,
+      error: typeof candidate.error === 'string' ? candidate.error : undefined,
+    };
+  }
+  if (type === 'TRANSCRIPT_ENTRY' && isTranscriptEntryData(candidate.data)) {
+    return { type: 'TRANSCRIPT_ENTRY', data: candidate.data };
+  }
+  if (type === 'SESSION_ENDED' && typeof candidate.sessionId === 'string') {
+    return { type: 'SESSION_ENDED', sessionId: candidate.sessionId };
+  }
+  if (type === 'PING') {
+    return { type: 'PING' };
+  }
+  if (type === 'PONG') {
+    return { type: 'PONG' };
+  }
+
+  return null;
+}
+
+function upsertTranscriptEntry(
+  prev: LiveTranscriptItem[],
+  entry: WsTranscriptEntryData,
+): LiveTranscriptItem[] {
+  const timestampMs = parseTimestampMs(entry.timestamp);
+  const nextItem: LiveTranscriptItem = {
+    id: `seq-${entry.sequenceNumber}`,
+    sequenceNumber: entry.sequenceNumber,
+    speaker: entry.speaker,
+    content: entry.content,
+    ttsDirectives: entry.ttsDirectives ?? null,
+    animationTriggerId: entry.animationTriggerId ?? null,
+    timestampMs,
+    optimistic: false,
+  };
+
+  // Deduplicate if the same sequenceNumber already exists (e.g. backlog on reconnect)
+  const existingBySeq = prev.findIndex((item) => item.sequenceNumber === entry.sequenceNumber);
+  if (existingBySeq !== -1) {
+    const updated = [...prev];
+    updated[existingBySeq] = nextItem;
+    return updated;
+  }
+
+  // If server broadcasts a THERAPIST_STEERING entry, replace matching optimistic local item
+  let baseList = prev;
+  if (entry.speaker === 'THERAPIST_STEERING') {
+    const optimisticIdx = prev.findIndex(
+      (item) =>
+        item.optimistic &&
+        item.speaker === 'THERAPIST_STEERING' &&
+        item.content.trim() === entry.content.trim(),
+    );
+    if (optimisticIdx !== -1) {
+      baseList = prev.filter((_, idx) => idx !== optimisticIdx);
+    }
+  }
+
+  const merged = [...baseList, nextItem];
+  merged.sort((a, b) => {
+    if (a.sequenceNumber !== undefined && b.sequenceNumber !== undefined) {
+      return a.sequenceNumber - b.sequenceNumber;
+    }
+    return a.timestampMs - b.timestampMs;
+  });
+  return merged;
 }
 
 // ── Hook ──────────────────────────────────────────────────────────────────
 /**
- * Native WebSocket hook for live therapy session monitoring & steering (Team 5 WS).
+ * Native WebSocket hook for Team 2 live session transcript streaming.
  * Owner: Yishai
  *
- * Locked Real-Time Split (contract-2-therapist.md v1.0.0):
- * - Connects to `${VITE_WS_BASE_URL}/ws/therapist?sessionId=<sessionId>`.
- * - Sends `auth` frame immediately on `onopen`.
- * - Receives flat `TherapistTranscriptEvent` messages and exposes `messages`.
- * - Sends `live_steering` over WebSocket with optimistic local display.
- * - Do NOT send `session_start` or `session_end` over WebSocket; session lifecycle
- *   is owned strictly by Team 2 REST API.
+ * Team 2 Unified Architecture (Plain JSON, no STOMP):
+ * - Connects to `${VITE_WS_BASE_URL}/ws/sessions/${sessionId}`.
+ * - Sends `{ type: 'AUTH', token }` immediately on `onopen` (within 5s window).
+ * - Waits for `{ type: 'AUTH_OK', sessionId }`, then receives backlog + real-time
+ *   `TRANSCRIPT_ENTRY` events and `SESSION_ENDED`.
+ * - Sends covert live steering via Team 2 REST: `POST /api/v1/sessions/{sessionId}/steering`.
  */
 export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn {
   const [status, setStatus] = useState<ConnectionStatus>('disconnected');
   const [messages, setMessages] = useState<LiveTranscriptItem[]>([]);
-  const [isSimulating, setIsSimulating] = useState(false);
+  const [sessionEnded, setSessionEnded] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectAttempts = useRef(0);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const mockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const mockSteeringTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
-  const isSimulatingRef = useRef(false);
-  const hasConnectedRealWsRef = useRef(false);
+  const pingTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const manualCloseRef = useRef(false);
   const isMounted = useRef(true);
 
   const token = useAuthStore((state) => state.token);
 
-  const clearMockTimer = useCallback(() => {
-    if (mockTimerRef.current) {
-      clearTimeout(mockTimerRef.current);
-      mockTimerRef.current = null;
+  const clearPingTimer = useCallback(() => {
+    if (pingTimer.current) {
+      clearInterval(pingTimer.current);
+      pingTimer.current = null;
     }
-    mockSteeringTimersRef.current.forEach((timerId) => {
-      clearTimeout(timerId);
-    });
-    mockSteeringTimersRef.current.clear();
   }, []);
 
-  const appendTranscriptEvent = useCallback((event: TherapistTranscriptEvent) => {
-    const item: LiveTranscriptItem = {
-      id: generateMessageId(event.turnId, event.speaker, event.timestampMs),
-      sessionId: event.sessionId,
-      turnId: event.turnId,
-      speaker: event.speaker,
-      text: event.text,
-      animationTriggerId: event.animationTriggerId,
-      timestampMs: event.timestampMs,
-    };
-    setMessages((prev) => [...prev, item]);
-  }, []);
-
-  const startMockSession = useCallback(() => {
-    clearMockTimer();
-
-    // Pause real WebSocket & auto-reconnect while streaming locally
-    reconnectAttempts.current = MAX_RECONNECT_ATTEMPTS;
+  const clearReconnectTimer = useCallback(() => {
     if (reconnectTimer.current) {
       clearTimeout(reconnectTimer.current);
       reconnectTimer.current = null;
     }
-    if (wsRef.current) {
-      wsRef.current.close();
-      wsRef.current = null;
+  }, []);
+
+  const sendWsFrame = useCallback((ws: WebSocket | null, frame: ClientWsMessage) => {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(frame));
     }
-
-    const activeSessionId = sessionId || 'live-session-active';
-    isSimulatingRef.current = true;
-    setIsSimulating(true);
-    setMessages([]);
-    setStatus('connected');
-
-    let stepIndex = 0;
-
-    const emitNext = () => {
-      if (!isMounted.current || !isSimulatingRef.current) return;
-      const step = MOCK_TRANSCRIPT_SEQUENCE[stepIndex];
-      if (!step) return;
-
-      const mockEvent: TherapistTranscriptEvent = {
-        sessionId: activeSessionId,
-        turnId: `turn-${stepIndex + 1}`,
-        speaker: step.speaker,
-        text: step.text,
-        animationTriggerId: step.animationTriggerId,
-        timestampMs: Date.now(),
-      };
-
-      if (isTherapistTranscriptEvent(mockEvent)) {
-        appendTranscriptEvent(mockEvent);
-      }
-
-      stepIndex += 1;
-      if (stepIndex < MOCK_TRANSCRIPT_SEQUENCE.length) {
-        mockTimerRef.current = setTimeout(emitNext, MOCK_MESSAGE_INTERVAL_MS);
-      }
-    };
-
-    emitNext();
-  }, [sessionId, clearMockTimer, appendTranscriptEvent]);
+  }, []);
 
   const connect = useCallback(() => {
-    if (!token || !sessionId) {
-      startMockSession();
+    clearReconnectTimer();
+    clearPingTimer();
+
+    if (!sessionId) {
+      setStatus('error');
+      setErrorMessage('מזהה מפגש חסר.');
+      return;
+    }
+    if (!token) {
+      setStatus('error');
+      setErrorMessage('אין טוקן אימות פעיל. אנא התחבר מחדש.');
       return;
     }
 
-    hasConnectedRealWsRef.current = false;
+    manualCloseRef.current = false;
+    setErrorMessage(null);
     setStatus(reconnectAttempts.current > 0 ? 'reconnecting' : 'connecting');
-    const url = `${WS_BASE_URL}/ws/therapist?sessionId=${encodeURIComponent(sessionId)}`;
+
+    const url = `${WS_BASE_URL}/ws/sessions/${encodeURIComponent(sessionId)}`;
     const ws = new WebSocket(url);
     wsRef.current = ws;
 
     ws.onopen = () => {
-      if (!isMounted.current) return;
-      hasConnectedRealWsRef.current = true;
-      reconnectAttempts.current = 0;
-      setStatus('connected');
-
-      const authFrame: TherapistControlMessage = {
-        type: 'auth',
-        sessionId,
-        token,
-        timestampMs: Date.now(),
-      };
-      ws.send(JSON.stringify(authFrame));
+      if (!isMounted.current || wsRef.current !== ws) return;
+      // Team 2 requires AUTH within 5 seconds of connection open
+      sendWsFrame(ws, { type: 'AUTH', token });
     };
 
     ws.onmessage = (event: MessageEvent<string>) => {
-      if (!isMounted.current) return;
+      if (!isMounted.current || wsRef.current !== ws) return;
       try {
-        const parsed: unknown = JSON.parse(event.data);
+        const parsedJson: unknown = JSON.parse(event.data);
+        const serverEvent = parseServerWsEvent(parsedJson);
+        if (!serverEvent) return;
 
-        // Respond to server ping if received
-        if (
-          typeof parsed === 'object' &&
-          parsed !== null &&
-          (parsed as { type?: unknown }).type === 'ping'
-        ) {
-          if (ws.readyState === WebSocket.OPEN) {
-            const pongFrame: TherapistControlMessage = {
-              type: 'pong',
-              sessionId,
-              timestampMs: Date.now(),
-            };
-            ws.send(JSON.stringify(pongFrame));
+        switch (serverEvent.type) {
+          case 'AUTH_OK': {
+            reconnectAttempts.current = 0;
+            setErrorMessage(null);
+            setStatus('connected');
+            clearPingTimer();
+            pingTimer.current = setInterval(() => {
+              sendWsFrame(wsRef.current, { type: 'PING' });
+            }, PING_INTERVAL_MS);
+            break;
           }
-          return;
-        }
-
-        if (isTherapistTranscriptEvent(parsed)) {
-          appendTranscriptEvent(parsed);
+          case 'AUTH_ERROR': {
+            manualCloseRef.current = true;
+            clearPingTimer();
+            setStatus('error');
+            setErrorMessage(
+              serverEvent.message ||
+                serverEvent.error ||
+                'אימות החיבור למפגש נכשל. אנא התחבר מחדש.',
+            );
+            ws.close();
+            break;
+          }
+          case 'TRANSCRIPT_ENTRY': {
+            setMessages((prev) => upsertTranscriptEntry(prev, serverEvent.data));
+            break;
+          }
+          case 'SESSION_ENDED': {
+            manualCloseRef.current = true;
+            clearPingTimer();
+            clearReconnectTimer();
+            setSessionEnded(true);
+            setStatus('disconnected');
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: generateLocalId('system-ended', Date.now()),
+                speaker: 'SYSTEM',
+                content: 'המפגש הסתיים.',
+                timestampMs: Date.now(),
+              },
+            ]);
+            ws.close();
+            break;
+          }
+          case 'PING': {
+            sendWsFrame(ws, { type: 'PONG' });
+            break;
+          }
+          case 'PONG': {
+            break;
+          }
         }
       } catch (err) {
-        console.error('[WS] Failed to parse message:', err);
+        console.error('[WS] Failed to parse server message:', err);
       }
     };
 
     ws.onerror = () => {
-      if (!isMounted.current || isSimulatingRef.current) return;
-      if (!hasConnectedRealWsRef.current) {
-        startMockSession();
-        return;
-      }
+      if (!isMounted.current || manualCloseRef.current) return;
       setStatus('error');
     };
 
-    ws.onclose = () => {
-      if (!isMounted.current || isSimulatingRef.current) return;
+    ws.onclose = (closeEvent: CloseEvent) => {
+      if (!isMounted.current) return;
+      clearPingTimer();
 
-      if (!hasConnectedRealWsRef.current) {
-        startMockSession();
+      if (manualCloseRef.current) {
         return;
       }
 
-      // Auto-reconnect with exponential backoff
+      if (AUTH_FAILURE_CLOSE_CODES.has(closeEvent.code)) {
+        setStatus('error');
+        setErrorMessage('החיבור נדחה עקב בעיית אימות. אנא התחבר מחדש.');
+        return;
+      }
+
       if (reconnectAttempts.current < MAX_RECONNECT_ATTEMPTS) {
         setStatus('reconnecting');
         const delay = RECONNECT_DELAY_MS * Math.pow(2, reconnectAttempts.current);
@@ -422,135 +330,91 @@ export function useLiveSessionSocket(sessionId: string): LiveSessionSocketReturn
         reconnectTimer.current = setTimeout(connect, delay);
       } else {
         setStatus('disconnected');
+        setErrorMessage('החיבור לשרת התמלול החי נותק. ניתן לנסות להתחבר מחדש.');
       }
     };
-  }, [sessionId, token, appendTranscriptEvent, startMockSession]);
+  }, [sessionId, token, clearPingTimer, clearReconnectTimer, sendWsFrame]);
 
   useEffect(() => {
     isMounted.current = true;
     reconnectAttempts.current = 0;
+    setSessionEnded(false);
+    setMessages([]);
     connect();
 
     return () => {
       isMounted.current = false;
-      clearMockTimer();
-      isSimulatingRef.current = false;
-      if (reconnectTimer.current) {
-        clearTimeout(reconnectTimer.current);
-        reconnectTimer.current = null;
-      }
+      manualCloseRef.current = true;
+      clearPingTimer();
+      clearReconnectTimer();
       wsRef.current?.close();
       wsRef.current = null;
     };
-  }, [connect, clearMockTimer]);
+  }, [connect, clearPingTimer, clearReconnectTimer]);
 
-  const stopMockSession = useCallback(() => {
-    clearMockTimer();
-    isSimulatingRef.current = false;
-    setIsSimulating(false);
-    setMessages([]);
+  const disconnect = useCallback(() => {
+    manualCloseRef.current = true;
+    clearPingTimer();
+    clearReconnectTimer();
+    wsRef.current?.close();
+    wsRef.current = null;
     setStatus('disconnected');
-  }, [clearMockTimer]);
+  }, [clearPingTimer, clearReconnectTimer]);
+
+  const reconnect = useCallback(() => {
+    manualCloseRef.current = true;
+    wsRef.current?.close();
+    wsRef.current = null;
+    reconnectAttempts.current = 0;
+    setSessionEnded(false);
+    connect();
+  }, [connect]);
 
   const sendSteering = useCallback(
-    (instruction: string): boolean => {
+    async (instruction: string): Promise<boolean> => {
       const trimmed = instruction.trim();
-      if (!trimmed) {
+      if (!trimmed || sessionEnded || !sessionId) {
         return false;
       }
 
       const timestampMs = Date.now();
+      const payload: LiveSteeringRequest = { instruction: trimmed };
 
-      // When real WebSocket is unavailable (local fallback mode), append instruction + ack + natural reply
-      if (isSimulatingRef.current) {
-        const activeSessionId = sessionId || 'live-session-active';
+      try {
+        await apiClient.post(`/sessions/${encodeURIComponent(sessionId)}/steering`, payload);
         const optimisticItem: LiveTranscriptItem = {
-          id: generateMessageId(undefined, 'THERAPIST_STEERING', timestampMs),
-          sessionId: activeSessionId,
+          id: generateLocalId('steering', timestampMs),
           speaker: 'THERAPIST_STEERING',
-          text: trimmed,
+          content: trimmed,
           timestampMs,
+          optimistic: true,
         };
-        setMessages((prev) => [...prev, optimisticItem]);
-
-        const ackTimer = setTimeout(() => {
-          mockSteeringTimersRef.current.delete(ackTimer);
-          if (!isMounted.current || !isSimulatingRef.current) return;
-          appendTranscriptEvent({
-            sessionId: activeSessionId,
-            turnId: `steering-ack-${timestampMs}`,
-            speaker: 'SYSTEM',
-            text: 'ההוראה התקבלה',
-            timestampMs: Date.now(),
-          });
-        }, MOCK_STEERING_ACK_DELAY_MS);
-        mockSteeringTimersRef.current.add(ackTimer);
-
-        const replyTimer = setTimeout(() => {
-          mockSteeringTimersRef.current.delete(replyTimer);
-          if (!isMounted.current || !isSimulatingRef.current) return;
-          appendTranscriptEvent({
-            sessionId: activeSessionId,
-            turnId: `steering-reply-${timestampMs}`,
-            speaker: 'CHARACTER',
-            text: 'בוא נעצור רגע וננסה להסתכל על זה מהכיוון הזה — איך זה מרגיש לך עכשיו?',
-            animationTriggerId: 'attentive_nod',
-            timestampMs: Date.now(),
-          });
-        }, MOCK_STEERING_REPLY_DELAY_MS);
-        mockSteeringTimersRef.current.add(replyTimer);
-
+        setMessages((prev) => {
+          const alreadyEchoed = prev.some(
+            (item) =>
+              !item.optimistic &&
+              item.speaker === 'THERAPIST_STEERING' &&
+              item.content.trim() === trimmed &&
+              Math.abs(item.timestampMs - timestampMs) < 10_000,
+          );
+          return alreadyEchoed ? prev : [...prev, optimisticItem];
+        });
         return true;
-      }
-
-      const ws = wsRef.current;
-      if (!sessionId || !ws || ws.readyState !== WebSocket.OPEN) {
+      } catch (err) {
+        console.error('[LiveSession] Failed to send steering via REST:', err);
         return false;
       }
-
-      const steeringMessage: TherapistControlMessage = {
-        type: 'live_steering',
-        sessionId,
-        instruction: trimmed,
-        timestampMs,
-      };
-      ws.send(JSON.stringify(steeringMessage));
-
-      // Optimistically append therapist instruction since Team 5 does not echo live_steering
-      const optimisticItem: LiveTranscriptItem = {
-        id: generateMessageId(undefined, 'THERAPIST_STEERING', timestampMs),
-        sessionId,
-        speaker: 'THERAPIST_STEERING',
-        text: trimmed,
-        timestampMs,
-      };
-      setMessages((prev) => [...prev, optimisticItem]);
-      return true;
     },
-    [sessionId, appendTranscriptEvent],
+    [sessionId, sessionEnded],
   );
-
-  const disconnect = useCallback(() => {
-    clearMockTimer();
-    isSimulatingRef.current = false;
-    setIsSimulating(false);
-    reconnectAttempts.current = MAX_RECONNECT_ATTEMPTS; // prevent auto-reconnect
-    if (reconnectTimer.current) {
-      clearTimeout(reconnectTimer.current);
-      reconnectTimer.current = null;
-    }
-    wsRef.current?.close();
-    wsRef.current = null;
-    setStatus('disconnected');
-  }, [clearMockTimer]);
 
   return {
     status,
     messages,
+    sessionEnded,
+    errorMessage,
     sendSteering,
+    reconnect,
     disconnect,
-    isSimulating,
-    startMockSession,
-    stopMockSession,
   };
 }
