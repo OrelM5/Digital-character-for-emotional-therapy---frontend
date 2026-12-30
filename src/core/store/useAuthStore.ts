@@ -29,16 +29,16 @@ export const useAuthStore = create<AuthState>()(
       isLoading: false,
 
       setAuth: (token, therapist, expiresInSeconds) =>
-        set((state) => ({
+        set({
           token,
           therapist,
           expiresAt:
             expiresInSeconds !== undefined && expiresInSeconds > 0
               ? Date.now() + expiresInSeconds * 1000
-              : state.expiresAt,
+              : null,
           isAuthenticated: true,
           isLoading: false,
-        })),
+        }),
 
       setTherapist: (therapist) =>
         set({
