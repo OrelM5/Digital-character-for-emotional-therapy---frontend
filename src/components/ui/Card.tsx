@@ -1,14 +1,15 @@
 import { type ReactNode } from 'react';
 
-interface CardProps {
+export interface CardProps {
   children: ReactNode;
   title?: string;
   className?: string;
-  padding?: 'sm' | 'md' | 'lg';
+  padding?: 'none' | 'sm' | 'md' | 'lg';
 }
 
-const PADDING_CLASSES = {
-  sm: 'p-3',
+const PADDING_CLASSES: Record<NonNullable<CardProps['padding']>, string> = {
+  none: 'p-0',
+  sm: 'p-3.5',
   md: 'p-5',
   lg: 'p-6',
 };
@@ -17,13 +18,15 @@ export function Card({ children, title, className = '', padding = 'md' }: CardPr
   return (
     <div
       className={[
-        'bg-white rounded-xl border border-gray-200 shadow-sm',
+        'bg-surface rounded-xl border border-line shadow-card text-ink',
         PADDING_CLASSES[padding],
         className,
-      ].join(' ')}
+      ]
+        .filter(Boolean)
+        .join(' ')}
     >
       {title && (
-        <h3 className="text-base font-semibold text-gray-900 mb-3">{title}</h3>
+        <h3 className="text-base font-semibold text-ink mb-3">{title}</h3>
       )}
       {children}
     </div>

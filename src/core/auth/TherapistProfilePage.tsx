@@ -1,9 +1,6 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
 import {
-  User,
   Save,
-  AlertCircle,
-  RefreshCw,
   CheckCircle2,
   Mail,
   BadgeCheck,
@@ -28,6 +25,10 @@ import {
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card } from '@/components/ui/Card';
+import { Badge } from '@/components/ui/Badge';
+import { Alert } from '@/components/ui/Alert';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { LoadingState } from '@/components/ui/LoadingState';
 import type { UpdateTherapistProfileRequest } from '@/types/patient.types';
 
 const FONT_SIZE_OPTIONS: { value: FontSizePreference; label: string }[] = [
@@ -176,42 +177,37 @@ export function TherapistProfilePage() {
   return (
     <div dir="rtl" className="w-full max-w-3xl mx-auto space-y-6 pb-12">
       {/* Header */}
-      <div className="flex items-center gap-3 pb-5 border-b border-gray-200">
-        <div className="p-2.5 bg-therapy-soft rounded-xl text-therapy-medium">
-          <User className="w-7 h-7" />
-        </div>
-        <h1 className="text-3xl font-bold text-gray-900">הפרופיל שלי</h1>
-      </div>
+      <PageHeader
+        title="הפרופיל שלי"
+        description="ניהול פרטי החשבון, העדפות התצוגה והנחיות מהירות למפגש"
+      />
 
       {initialLoading && !therapist ? (
-        <div className="flex flex-col items-center justify-center py-24 bg-white rounded-2xl border border-gray-200 shadow-sm">
-          <RefreshCw className="w-9 h-9 text-therapy-medium animate-spin mb-4" />
-          <p className="text-base font-medium text-gray-600">טוען פרטי חשבון...</p>
-        </div>
+        <LoadingState variant="form" label="טוען פרטי חשבון..." />
       ) : (
         <div className="space-y-6">
-          {/* Read-only Account Summary */}
-          <Card padding="lg" className="space-y-5 border-gray-200">
+          {/* Account Summary + Editable Form */}
+          <Card padding="lg" className="space-y-6">
             <div className="flex items-center gap-4">
-              <div className="w-16 h-16 rounded-full bg-gradient-to-br from-therapy-soft to-purple-100 text-therapy-strong font-bold text-2xl flex items-center justify-center border border-purple-200 shrink-0">
+              <div className="w-14 h-14 rounded-full bg-therapy-soft text-therapy-ink font-semibold text-xl flex items-center justify-center border border-therapy-border shrink-0">
                 {avatarInitial}
               </div>
               <div className="min-w-0">
-                <h2 className="text-xl font-bold text-gray-900 truncate">
+                <h2 className="text-lg font-semibold text-ink truncate">
                   {therapist?.fullName || '—'}
                 </h2>
-                <p className="text-sm text-gray-500 mt-0.5">פרטי חשבון</p>
+                <p className="text-sm text-ink-muted mt-0.5">פרטי חשבון מטפל</p>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-gray-100">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-5 border-t border-line">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-gray-100 text-gray-500 flex items-center justify-center shrink-0">
-                  <Mail className="w-5 h-5" />
+                <div className="w-9 h-9 rounded-lg bg-surface-muted text-ink-muted flex items-center justify-center shrink-0">
+                  <Mail className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs text-gray-500">אימייל</p>
-                  <p dir="ltr" className="text-base font-medium text-gray-900 truncate text-right">
+                  <p className="text-xs text-ink-muted">אימייל</p>
+                  <p dir="ltr" className="text-sm font-medium text-ink truncate text-end">
                     {therapist?.email || '—'}
                   </p>
                 </div>
@@ -219,32 +215,21 @@ export function TherapistProfilePage() {
 
               {therapist?.licenseNumber && (
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-gray-100 text-gray-500 flex items-center justify-center shrink-0">
-                    <BadgeCheck className="w-5 h-5" />
+                  <div className="w-9 h-9 rounded-lg bg-surface-muted text-ink-muted flex items-center justify-center shrink-0">
+                    <BadgeCheck className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs text-gray-500">מספר רישיון</p>
-                    <p dir="ltr" className="text-base font-medium text-gray-900 truncate text-right">
+                    <p className="text-xs text-ink-muted">מספר רישיון</p>
+                    <p dir="ltr" className="text-sm font-medium text-ink truncate text-end tabular-nums">
                       {therapist.licenseNumber}
                     </p>
                   </div>
                 </div>
               )}
             </div>
-          </Card>
 
-          {/* Minimal Editable Form */}
-          <Card padding="lg" className="border-gray-200">
-            <form onSubmit={handleSave} className="space-y-5">
-              {error && (
-                <div
-                  role="alert"
-                  className="bg-red-50 border border-red-200 rounded-xl p-3.5 flex items-center gap-2.5 text-sm text-red-700"
-                >
-                  <AlertCircle className="w-5 h-5 shrink-0" />
-                  <span>{error}</span>
-                </div>
-              )}
+            <form onSubmit={handleSave} className="space-y-4 pt-5 border-t border-line">
+              {error && <Alert variant="error">{error}</Alert>}
 
               <Input
                 label="שם מלא"
@@ -254,38 +239,37 @@ export function TherapistProfilePage() {
                   if (error) setError(null);
                   if (saved) setSaved(false);
                 }}
-                className="py-3 text-base rounded-xl"
+                className="py-2.5 text-[15px] rounded-xl"
               />
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <div>
                   {saved && (
-                    <span className="inline-flex items-center gap-1.5 text-sm text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-200 font-medium">
-                      <CheckCircle2 className="w-4 h-4" />
-                      נשמר
-                    </span>
+                    <Badge variant="success" icon={<CheckCircle2 className="w-3.5 h-3.5" />}>
+                      נשמר בהצלחה
+                    </Badge>
                   )}
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5">
                   {hasChanges && (
                     <Button
                       type="button"
                       variant="ghost"
-                      size="lg"
+                      size="md"
                       disabled={loading}
                       onClick={handleCancelChanges}
                     >
-                      בטל
+                      ביטול
                     </Button>
                   )}
                   <Button
                     type="submit"
                     variant="primary"
-                    size="lg"
+                    size="md"
                     loading={loading}
                     disabled={!hasChanges || loading}
-                    icon={<Save className="w-5 h-5" />}
+                    icon={<Save className="w-4 h-4" />}
                   >
                     שמור שינויים
                   </Button>
@@ -295,16 +279,16 @@ export function TherapistProfilePage() {
           </Card>
 
           {/* Display & Comfort Preferences (Instant Apply) */}
-          <Card padding="lg" className="space-y-6 border-gray-200">
-            <h2 className="text-xl font-bold text-gray-900">התאמת תצוגה ונוחות</h2>
+          <Card padding="lg" className="space-y-6">
+            <h2 className="text-lg font-semibold text-ink">התאמת תצוגה ונוחות</h2>
 
             {/* Text Size */}
-            <div className="space-y-3">
-              <div className="flex items-center gap-2 text-base font-semibold text-gray-800">
-                <Type className="w-5 h-5 text-therapy-medium shrink-0" />
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-2 text-sm font-medium text-ink-secondary">
+                <Type className="w-4 h-4 text-therapy-ink shrink-0" aria-hidden="true" />
                 <span>גודל טקסט</span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {FONT_SIZE_OPTIONS.map((option) => {
                   const active = fontSize === option.value;
                   return (
@@ -313,10 +297,10 @@ export function TherapistProfilePage() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setFontSize(option.value)}
-                      className={`py-3 px-4 rounded-xl text-sm sm:text-base transition-all ${
+                      className={`min-h-[42px] py-2.5 px-3 rounded-xl text-sm border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-therapy-medium ${
                         active
-                          ? 'border-2 border-therapy-medium bg-therapy-soft text-therapy-strong font-semibold'
-                          : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 font-medium'
+                          ? 'border-therapy-medium ring-1 ring-therapy-medium bg-therapy-soft text-therapy-ink font-semibold'
+                          : 'border-line bg-surface text-ink-secondary hover:bg-surface-muted hover:text-ink font-medium'
                       }`}
                     >
                       {option.label}
@@ -327,16 +311,16 @@ export function TherapistProfilePage() {
             </div>
 
             {/* Theme Mode */}
-            <div className="space-y-3 pt-4 border-t border-gray-100">
-              <div className="flex items-center gap-2 text-base font-semibold text-gray-800">
+            <div className="space-y-2.5 pt-5 border-t border-line">
+              <div className="flex items-center gap-2 text-sm font-medium text-ink-secondary">
                 {theme === 'dark' ? (
-                  <Moon className="w-5 h-5 text-therapy-medium shrink-0" />
+                  <Moon className="w-4 h-4 text-therapy-ink shrink-0" aria-hidden="true" />
                 ) : (
-                  <Sun className="w-5 h-5 text-therapy-medium shrink-0" />
+                  <Sun className="w-4 h-4 text-therapy-ink shrink-0" aria-hidden="true" />
                 )}
                 <span>ערכת נושא</span>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2.5">
                 {THEME_OPTIONS.map((option) => {
                   const active = theme === option.value;
                   const Icon = option.icon === 'sun' ? Sun : Moon;
@@ -346,13 +330,13 @@ export function TherapistProfilePage() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setTheme(option.value)}
-                      className={`py-3 px-4 rounded-xl text-sm sm:text-base inline-flex items-center justify-center gap-2 transition-all ${
+                      className={`min-h-[42px] py-2.5 px-4 rounded-xl text-sm inline-flex items-center justify-center gap-2 border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-therapy-medium ${
                         active
-                          ? 'border-2 border-therapy-medium bg-therapy-soft text-therapy-strong font-semibold'
-                          : 'border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 font-medium'
+                          ? 'border-therapy-medium ring-1 ring-therapy-medium bg-therapy-soft text-therapy-ink font-semibold'
+                          : 'border-line bg-surface text-ink-secondary hover:bg-surface-muted hover:text-ink font-medium'
                       }`}
                     >
-                      <Icon className="w-4 h-4 shrink-0" />
+                      <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                       {option.label}
                     </button>
                   );
@@ -362,17 +346,22 @@ export function TherapistProfilePage() {
           </Card>
 
           {/* Personal Quick-Steering Shortcuts (Local, User-Defined Only) */}
-          <Card padding="lg" className="space-y-5 border-gray-200">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <Zap className="w-5 h-5 text-therapy-medium shrink-0" />
-                <h2 className="text-xl font-bold text-gray-900">
-                  הנחיות מהירות למפגש חי
-                </h2>
+          <Card padding="lg" className="space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <Zap className="w-4 h-4 text-therapy-ink shrink-0" aria-hidden="true" />
+                  <h2 className="text-lg font-semibold text-ink">
+                    הנחיות מהירות למפגש חי
+                  </h2>
+                </div>
+                <p className="text-sm text-ink-muted">
+                  קיצורים אישיים להנחיות סמויות בזמן מפגש (עד {MAX_QUICK_STEERINGS} קיצורים)
+                </p>
               </div>
-              <p className="text-sm text-gray-500">
-                קיצורים אישיים להנחיות סמויות בזמן מפגש (עד {MAX_QUICK_STEERINGS} קיצורים)
-              </p>
+              <Badge variant="neutral" className="tabular-nums">
+                {quickSteerings.length}/{MAX_QUICK_STEERINGS}
+              </Badge>
             </div>
 
             {quickSteerings.length > 0 && (
@@ -380,13 +369,13 @@ export function TherapistProfilePage() {
                 {quickSteerings.map((preset) => (
                   <div
                     key={preset.id}
-                    className="flex items-start justify-between gap-3 p-3.5 rounded-xl bg-gray-50 border border-gray-200"
+                    className="flex items-start justify-between gap-3 p-3.5 rounded-xl bg-surface-muted/60 border border-line"
                   >
                     <div className="min-w-0 space-y-0.5">
-                      <p className="text-sm sm:text-base font-semibold text-gray-900">
+                      <p className="text-sm font-semibold text-ink">
                         {preset.label}
                       </p>
-                      <p className="text-sm text-gray-600 break-words">
+                      <p className="text-sm text-ink-secondary break-words leading-relaxed">
                         {preset.instruction}
                       </p>
                     </div>
@@ -395,9 +384,9 @@ export function TherapistProfilePage() {
                       onClick={() => removeQuickSteering(preset.id)}
                       aria-label={`מחק קיצור ${preset.label}`}
                       title="מחק קיצור"
-                      className="p-2 rounded-lg text-red-600 bg-red-50 border border-red-200 hover:bg-red-100 transition-colors shrink-0"
+                      className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-ink-muted hover:text-status-danger-ink hover:bg-status-danger-bg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-therapy-medium shrink-0"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
                 ))}
@@ -407,7 +396,7 @@ export function TherapistProfilePage() {
             {quickSteerings.length < MAX_QUICK_STEERINGS && (
               <form
                 onSubmit={handleAddPreset}
-                className="space-y-3 pt-4 border-t border-gray-100"
+                className="space-y-3 pt-4 border-t border-line"
               >
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="sm:col-span-1">
@@ -417,7 +406,7 @@ export function TherapistProfilePage() {
                       onChange={(e) => setNewPresetLabel(e.target.value)}
                       maxLength={30}
                       placeholder="שם הכפתור..."
-                      className="py-2.5 text-base rounded-xl"
+                      className="py-2.5 text-sm rounded-xl"
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -427,7 +416,7 @@ export function TherapistProfilePage() {
                       onChange={(e) => setNewPresetInstruction(e.target.value)}
                       maxLength={240}
                       placeholder="ההנחיה שתוכנס לתיבת השליחה..."
-                      className="py-2.5 text-base rounded-xl"
+                      className="py-2.5 text-sm rounded-xl"
                     />
                   </div>
                 </div>

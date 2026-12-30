@@ -5,7 +5,6 @@ import {
   LogIn,
   UserPlus,
   Heart,
-  AlertCircle,
   Eye,
   EyeOff,
 } from 'lucide-react';
@@ -14,6 +13,7 @@ import { loginTherapist, registerTherapist } from '@/core/api/authApi';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card } from '@/components/ui/Card';
+import { Alert } from '@/components/ui/Alert';
 
 type AuthMode = 'login' | 'register';
 
@@ -143,17 +143,21 @@ export function LoginPage() {
   return (
     <div
       dir="rtl"
-      className="min-h-screen bg-gradient-to-br from-therapy-soft via-brand-50 to-white flex items-center justify-center p-4"
+      className="min-h-screen bg-canvas flex items-center justify-center p-4 sm:p-6"
     >
-      <Card padding="lg" className="w-full max-w-md shadow-xl border-gray-100">
-        {/* Header */}
-        <div className="flex flex-col items-center mb-7">
-          <div className="bg-therapy-medium rounded-2xl p-3.5 mb-3.5 shadow-md">
-            <Heart className="w-8 h-8 text-white" />
+      <Card padding="lg" className="w-full max-w-md shadow-elevated space-y-6">
+        {/* Header — horizontal side-by-side lockup */}
+        <div className="space-y-2 text-start">
+          <div className="flex items-center gap-3">
+            <div className="bg-therapy-medium rounded-lg w-9 h-9 flex items-center justify-center shrink-0">
+              <Heart className="w-4 h-4 text-white" aria-hidden="true" />
+            </div>
+            <h1 className="text-2xl font-semibold text-ink leading-tight">
+              מרכז טיפולים
+            </h1>
           </div>
-          <h1 className="text-3xl font-bold text-gray-900">מרכז טיפולים</h1>
-          <p className="text-gray-500 mt-1.5 text-base text-center">
-            ניהול מטופלים ומעקב אחר מפגשים
+          <p className="text-sm text-ink-muted leading-relaxed">
+            סביבת עבודה שקטה לניהול מטופלים, מעקב וליווי מפגשים
           </p>
         </div>
 
@@ -161,17 +165,17 @@ export function LoginPage() {
         <div
           role="tablist"
           aria-label="התחברות או הרשמה"
-          className="grid grid-cols-2 gap-1.5 p-1 bg-gray-100 rounded-xl mb-6"
+          className="grid grid-cols-2 gap-1 p-1 bg-surface-muted rounded-xl border border-line/60"
         >
           <button
             type="button"
             role="tab"
             aria-selected={mode === 'login'}
             onClick={() => switchMode('login')}
-            className={`py-2.5 text-base font-semibold rounded-lg transition-colors ${
+            className={`py-2 text-sm font-semibold rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-therapy-medium ${
               mode === 'login'
-                ? 'bg-white text-gray-900 shadow-sm'
-                : 'text-gray-600 hover:text-gray-900'
+                ? 'bg-surface text-ink shadow-card border border-line/80'
+                : 'text-ink-secondary hover:text-ink border border-transparent'
             }`}
           >
             התחברות
@@ -181,10 +185,10 @@ export function LoginPage() {
             role="tab"
             aria-selected={mode === 'register'}
             onClick={() => switchMode('register')}
-            className={`py-2.5 text-base font-semibold rounded-lg transition-colors ${
+            className={`py-2 text-sm font-semibold rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-therapy-medium ${
               mode === 'register'
-                ? 'bg-white text-gray-900 shadow-sm'
-                : 'text-gray-600 hover:text-gray-900'
+                ? 'bg-surface text-ink shadow-card border border-line/80'
+                : 'text-ink-secondary hover:text-ink border border-transparent'
             }`}
           >
             הרשמה
@@ -192,18 +196,10 @@ export function LoginPage() {
         </div>
 
         {/* Error Alert */}
-        {error && (
-          <div
-            role="alert"
-            className="mb-5 bg-red-50 border border-red-200 rounded-xl p-3.5 flex items-start gap-2.5 text-sm text-red-700"
-          >
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-            <span>{error}</span>
-          </div>
-        )}
+        {error && <Alert variant="error">{error}</Alert>}
 
         {/* Login / Register Form */}
-        <form onSubmit={handleSubmit} noValidate className="space-y-5">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {mode === 'register' && (
             <Input
               label="שם מלא"
@@ -211,8 +207,9 @@ export function LoginPage() {
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               required
+              autoComplete="name"
               placeholder="לדוגמה: שרה לוי"
-              className="py-3 text-base rounded-xl"
+              className="py-2.5 text-[15px] rounded-xl"
             />
           )}
 
@@ -225,56 +222,49 @@ export function LoginPage() {
             autoComplete="email"
             dir="ltr"
             placeholder="therapist@example.com"
-            className="py-3 text-base rounded-xl"
+            className="py-2.5 text-[15px] rounded-xl"
           />
 
-          <div>
-            <label
-              htmlFor="login-password"
-              className="block text-sm font-medium text-gray-700 mb-1"
-            >
-              סיסמה
-            </label>
-            <div className="relative">
-              <Input
-                id="login-password"
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                dir="ltr"
-                placeholder="••••••••"
-                className="py-3 pr-11 text-base rounded-xl"
-              />
+          <Input
+            id="login-password"
+            label="סיסמה"
+            type={showPassword ? 'text' : 'password'}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+            dir="ltr"
+            placeholder="הזן סיסמה"
+            hint={mode === 'register' ? 'לפחות 6 תווים' : undefined}
+            className="py-2.5 text-[15px] rounded-xl"
+            endAdornment={
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'הסתר סיסמה' : 'הצג סיסמה'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-gray-400 hover:text-gray-700 focus:outline-none focus:text-therapy-medium rounded-lg"
+                className="inline-flex items-center justify-center w-9 h-9 text-ink-muted hover:text-ink rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-therapy-medium"
               >
                 {showPassword ? (
-                  <EyeOff className="w-5 h-5" />
+                  <EyeOff className="w-[18px] h-[18px]" aria-hidden="true" />
                 ) : (
-                  <Eye className="w-5 h-5" />
+                  <Eye className="w-[18px] h-[18px]" aria-hidden="true" />
                 )}
               </button>
-            </div>
-            {mode === 'register' && (
-              <p className="mt-1.5 text-xs text-gray-500">לפחות 6 תווים</p>
-            )}
-          </div>
+            }
+          />
 
-          <Button
-            type="submit"
-            size="lg"
-            fullWidth
-            loading={submitting}
-            disabled={submitting}
-            icon={mode === 'login' ? <LogIn className="w-5 h-5" /> : <UserPlus className="w-5 h-5" />}
-          >
-            {mode === 'login' ? 'כניסה למערכת' : 'יצירת חשבון וכניסה'}
-          </Button>
+          <div className="pt-2">
+            <Button
+              type="submit"
+              size="lg"
+              fullWidth
+              loading={submitting}
+              disabled={submitting}
+              icon={mode === 'login' ? <LogIn className="w-[18px] h-[18px]" /> : <UserPlus className="w-[18px] h-[18px]" />}
+            >
+              {mode === 'login' ? 'כניסה למערכת' : 'יצירת חשבון וכניסה'}
+            </Button>
+          </div>
         </form>
       </Card>
     </div>

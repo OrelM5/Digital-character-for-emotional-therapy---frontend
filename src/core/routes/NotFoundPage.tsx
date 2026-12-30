@@ -12,18 +12,17 @@ export function NotFoundPage() {
   return (
     <div
       dir="rtl"
-      className="min-h-screen bg-gradient-to-br from-therapy-soft via-brand-50 to-white flex items-center justify-center p-4"
+      className="min-h-screen bg-canvas flex items-center justify-center p-4"
     >
-      <Card padding="lg" className="w-full max-w-md text-center shadow-lg border-gray-100">
-        <div className="w-14 h-14 bg-therapy-soft text-therapy-medium rounded-2xl flex items-center justify-center mx-auto mb-4">
-          <FileQuestion className="w-7 h-7" />
+      <Card padding="lg" className="w-full max-w-md space-y-5 shadow-elevated">
+        <div className="flex items-center gap-3">
+          <FileQuestion className="w-6 h-6 text-therapy-ink shrink-0" aria-hidden="true" />
+          <h1 className="text-2xl font-semibold text-ink">404 · העמוד לא נמצא</h1>
         </div>
-        <p className="text-xs font-semibold text-therapy-medium mb-1">שגיאה 404</p>
-        <h1 className="text-2xl font-bold text-gray-900 mb-2">העמוד לא נמצא</h1>
-        <p className="text-sm text-gray-600 mb-6">
+        <p className="text-sm text-ink-muted leading-relaxed">
           הכתובת שביקשת אינה קיימת במערכת או שהועברה למיקום אחר.
         </p>
-        <Button as={Link} to={destination} fullWidth icon={<ArrowRight className="w-4 h-4" />}>
+        <Button as={Link} to={destination} size="lg" fullWidth icon={<ArrowRight className="w-4 h-4" />}>
           {actionLabel}
         </Button>
       </Card>

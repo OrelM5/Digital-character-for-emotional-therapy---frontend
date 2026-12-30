@@ -1,14 +1,12 @@
 import { useState, useEffect, useMemo, useCallback, type FormEvent } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import {
-  Sparkles,
   PlayCircle,
   ArrowRight,
   ArrowLeft,
   ShieldAlert,
   CheckCircle2,
   RefreshCw,
-  AlertCircle,
   Search,
   X,
   History,
@@ -18,6 +16,11 @@ import {
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import { Badge } from '@/components/ui/Badge';
+import { Alert } from '@/components/ui/Alert';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { LoadingState } from '@/components/ui/LoadingState';
 import { getPatients } from '@/features/patients/api/patientsApi';
 import { getSessionsByPatient, getSessionDetails } from '@/features/history/api/historyApi';
 import type { Patient } from '@/types/patient.types';
@@ -301,12 +304,8 @@ export function SessionSetupPage({
 
   if (initialLoading) {
     return (
-      <div
-        dir="rtl"
-        className="w-full max-w-5xl mx-auto flex flex-col items-center justify-center py-24 bg-white rounded-2xl border border-gray-200 shadow-sm"
-      >
-        <RefreshCw className="w-9 h-9 text-therapy-medium animate-spin mb-4" />
-        <p className="text-base font-medium text-gray-600">טוען נתוני מטופלים...</p>
+      <div dir="rtl" className="w-full max-w-4xl mx-auto pb-12">
+        <LoadingState variant="cards" label="טוען נתוני מטופלים..." />
       </div>
     );
   }
@@ -314,33 +313,33 @@ export function SessionSetupPage({
   if (loadError) {
     return (
       <div dir="rtl" className="w-full max-w-3xl mx-auto">
-        <Card padding="lg" className="text-center space-y-4 py-14 border-red-200 bg-red-50/40">
-          <div className="mx-auto w-14 h-14 rounded-full bg-red-100 text-red-600 flex items-center justify-center">
-            <AlertCircle className="w-7 h-7" />
-          </div>
-          <h2 className="text-xl font-bold text-red-800">{loadError}</h2>
-          <div className="pt-2">
-            <Button variant="secondary" size="lg" onClick={() => void loadInitialData(false)}>
+        <Alert
+          variant="error"
+          action={
+            <Button variant="secondary" size="sm" onClick={() => void loadInitialData(false)}>
               נסה שוב
             </Button>
-          </div>
-        </Card>
+          }
+        >
+          {loadError}
+        </Alert>
       </div>
     );
   }
 
   return (
-    <div dir="rtl" className="w-full max-w-5xl mx-auto space-y-6 pb-12">
+    <div dir="rtl" className="w-full max-w-4xl mx-auto space-y-6 pb-12">
       {/* Header */}
-      <div className="flex items-center gap-3 pb-5 border-b border-gray-200">
-        <div className="p-2.5 bg-therapy-soft rounded-xl text-therapy-medium">
-          <Sparkles className="w-7 h-7" />
-        </div>
-        <h1 className="text-3xl font-bold text-gray-900">מפגש חדש</h1>
-      </div>
+      <PageHeader
+        title="מפגש חדש"
+        description="בחירת מטופל והגדרת המטרות, נושאי המיקוד והגבולות למפגש"
+      />
 
-      {/* Quiet 2-Step Progress Stepper */}
-      <nav aria-label="שלבי יצירת מפגש" className="grid grid-cols-2 gap-3">
+      {/* Quiet 2-Step Progress Indicator */}
+      <nav
+        aria-label="שלבי יצירת מפגש"
+        className="grid grid-cols-2 gap-1.5 p-1.5 bg-surface-muted rounded-xl border border-line"
+      >
         {STEP_LABELS.map((item) => {
           const isActive = step === item.id;
           const isCompleted = step > item.id;
@@ -353,26 +352,26 @@ export function SessionSetupPage({
               disabled={!reachable}
               aria-current={isActive ? 'step' : undefined}
               onClick={() => reachable && setStep(item.id)}
-              className={`flex items-center justify-center gap-2.5 py-3 px-4 rounded-xl text-sm sm:text-base font-semibold text-center leading-tight transition-colors ${
+              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-therapy-medium ${
                 isActive
-                  ? 'border-2 border-therapy-medium bg-therapy-soft/40 text-therapy-strong'
+                  ? 'bg-surface text-therapy-ink shadow-card border border-line'
                   : isCompleted
-                    ? 'border border-purple-200 bg-white text-gray-700 hover:bg-gray-50'
+                    ? 'text-ink-secondary hover:bg-surface/60 hover:text-ink border border-transparent'
                     : reachable
-                      ? 'border border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
-                      : 'border border-gray-100 bg-gray-50 text-gray-400 cursor-not-allowed'
+                      ? 'text-ink-secondary hover:bg-surface/60 hover:text-ink border border-transparent'
+                      : 'text-ink-muted/70 cursor-not-allowed border border-transparent'
               }`}
             >
               <span
-                className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
+                className={`w-5 h-5 rounded-full text-xs font-semibold flex items-center justify-center shrink-0 tabular-nums ${
                   isActive
                     ? 'bg-therapy-medium text-white'
                     : isCompleted
-                      ? 'bg-therapy-soft text-therapy-strong'
-                      : 'bg-gray-200 text-gray-500'
+                      ? 'bg-therapy-soft text-therapy-ink border border-therapy-border'
+                      : 'bg-line text-ink-secondary'
                 }`}
               >
-                {isCompleted ? <CheckCircle2 className="w-3.5 h-3.5" /> : item.id}
+                {isCompleted ? <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> : item.id}
               </span>
               <span>{item.title}</span>
             </button>
@@ -383,60 +382,60 @@ export function SessionSetupPage({
       {/* Step 1: Select Patient */}
       {step === 1 && (
         <div className="space-y-5">
-          <h2 className="text-2xl font-bold text-gray-900">בחירת מטופל למפגש</h2>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <h2 className="text-lg font-semibold text-ink">בחירת מטופל למפגש</h2>
+            {patients.length > 0 && (
+              <span className="text-sm text-ink-muted tabular-nums">
+                {filteredPatients.length} מטופלים
+              </span>
+            )}
+          </div>
 
           {patients.length > 0 && (
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
-              <div className="relative flex-1">
-                <Input
-                  placeholder="חיפוש מטופל לפי שם..."
-                  value={patientSearch}
-                  onChange={(e) => setPatientSearch(e.target.value)}
-                  icon={<Search className="w-5 h-5 text-gray-400" />}
-                  className="py-3 pr-10 pl-10 text-base rounded-xl"
-                />
-                {patientSearch && (
+            <Input
+              aria-label="חיפוש מטופל לפי שם"
+              placeholder="חיפוש מטופל לפי שם..."
+              value={patientSearch}
+              onChange={(e) => setPatientSearch(e.target.value)}
+              icon={<Search className="w-[18px] h-[18px]" />}
+              className="py-2.5 text-[15px] rounded-xl"
+              endAdornment={
+                patientSearch ? (
                   <button
                     type="button"
                     onClick={() => setPatientSearch('')}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1.5"
+                    className="inline-flex items-center justify-center w-8 h-8 text-ink-muted hover:text-ink rounded-lg transition-colors"
                     aria-label="נקה חיפוש"
                   >
                     <X className="w-4 h-4" />
                   </button>
-                )}
-              </div>
-
-              <div className="text-sm text-gray-600 self-center whitespace-nowrap">
-                סה״כ: <span className="font-bold text-gray-900">{filteredPatients.length}</span> מטופלים
-              </div>
-            </div>
+                ) : undefined
+              }
+            />
           )}
 
           {patients.length === 0 ? (
-            <Card padding="lg" className="text-center py-16 space-y-4 border-dashed border-gray-300">
-              <div className="mx-auto w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center text-gray-400">
-                <Users className="w-8 h-8" />
-              </div>
-              <h3 className="text-xl font-semibold text-gray-900">אין מטופלים במערכת</h3>
-              <p className="text-base text-gray-500">
-                יש להוסיף מטופל קודם כדי להתחיל מפגש.
-              </p>
-              <div className="pt-2">
-                <Button as={Link} to="/patients" variant="primary" size="lg">
+            <EmptyState
+              icon={<Users className="w-6 h-6" />}
+              title="אין מטופלים במערכת"
+              description="יש להוסיף מטופל קודם כדי להתחיל מפגש."
+              action={
+                <Button as={Link} to="/patients" variant="primary" size="md">
                   מעבר למטופלים
                 </Button>
-              </div>
-            </Card>
+              }
+            />
           ) : filteredPatients.length === 0 ? (
-            <Card padding="lg" className="text-center py-12 space-y-3 border-dashed border-gray-300">
-              <p className="text-base text-gray-600">
-                לא נמצאו מטופלים התואמים לחיפוש &quot;{patientSearch}&quot;.
-              </p>
-              <Button variant="secondary" size="md" onClick={() => setPatientSearch('')}>
-                איפוס חיפוש
-              </Button>
-            </Card>
+            <EmptyState
+              icon={<Search className="w-6 h-6" />}
+              title="לא נמצאו מטופלים"
+              description={`לא נמצאו מטופלים התואמים לחיפוש "${patientSearch}".`}
+              action={
+                <Button variant="secondary" size="md" onClick={() => setPatientSearch('')}>
+                  איפוס חיפוש
+                </Button>
+              }
+            />
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {filteredPatients.map((patient) => {
@@ -447,30 +446,30 @@ export function SessionSetupPage({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => handleSelectPatient(patient.id)}
-                    className={`w-full text-right p-5 rounded-2xl border-2 transition-all flex items-center justify-between gap-4 bg-white ${
+                    className={`w-full text-start p-4 rounded-xl border transition-colors flex items-center justify-between gap-4 bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-therapy-medium ${
                       isSelected
-                        ? 'border-therapy-medium ring-1 ring-therapy-medium bg-therapy-soft/30 shadow-sm'
-                        : 'border-gray-200 hover:border-therapy-soft hover:shadow-md'
+                        ? 'border-therapy-medium ring-1 ring-therapy-medium bg-therapy-soft/45'
+                        : 'border-line hover:border-line-strong hover:bg-surface-muted/35'
                     }`}
                   >
-                    <div className="flex items-center gap-4 min-w-0">
-                      <div className="w-14 h-14 rounded-full bg-gradient-to-br from-therapy-soft to-purple-100 text-therapy-strong font-bold text-xl flex items-center justify-center border border-purple-200 shrink-0">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="w-11 h-11 rounded-full bg-therapy-soft text-therapy-ink font-semibold text-base flex items-center justify-center border border-therapy-border shrink-0">
                         {patient.displayAlias.slice(0, 1)}
                       </div>
-                      <div className="flex flex-wrap items-center gap-3 min-w-0">
-                        <span className="text-xl font-bold text-gray-900 truncate">
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-base font-semibold text-ink truncate">
                           {patient.displayAlias}
-                        </span>
-                        <span className="px-3 py-1 rounded-full text-sm font-semibold bg-purple-50 text-purple-700 border border-purple-200 whitespace-nowrap">
+                        </p>
+                        <p className="text-xs text-ink-muted tabular-nums">
                           גיל {patient.age}
-                        </span>
+                        </p>
                       </div>
                     </div>
 
                     {isSelected ? (
-                      <CheckCircle2 className="w-6 h-6 text-therapy-medium shrink-0" />
+                      <CheckCircle2 className="w-5 h-5 text-therapy-medium shrink-0" aria-hidden="true" />
                     ) : (
-                      <ArrowLeft className="w-5 h-5 text-gray-400 shrink-0" />
+                      <ArrowLeft className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
                     )}
                   </button>
                 );
@@ -483,101 +482,118 @@ export function SessionSetupPage({
       {/* Step 2: Session Details & Launch */}
       {step === 2 && (
         <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Single-row read-only patient summary */}
+          {/* Selected patient summary bar */}
           {selectedPatient && (
-            <div className="flex items-center gap-3.5 bg-white border border-gray-200 rounded-2xl px-5 py-3 shadow-sm">
-              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-therapy-soft to-purple-100 text-therapy-strong font-bold text-base flex items-center justify-center border border-purple-200 shrink-0">
-                {selectedPatient.displayAlias.slice(0, 1)}
+            <div className="flex items-center justify-between gap-3 bg-surface border border-line rounded-xl px-4 py-3 shadow-card">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-full bg-therapy-soft text-therapy-ink font-semibold text-sm flex items-center justify-center border border-therapy-border shrink-0">
+                  {selectedPatient.displayAlias.slice(0, 1)}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="text-base font-semibold text-ink truncate">
+                    {selectedPatient.displayAlias}
+                  </span>
+                  <Badge variant="neutral" className="tabular-nums">
+                    גיל {selectedPatient.age}
+                  </Badge>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                <span className="text-lg font-bold text-gray-900 truncate">
-                  {selectedPatient.displayAlias}
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full text-sm font-semibold bg-purple-50 text-purple-700 border border-purple-200">
-                  גיל {selectedPatient.age}
-                </span>
-              </div>
-            </div>
-          )}
 
-          {/* Missing character guard */}
-          {characters.length === 0 && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
-              <div className="flex items-center gap-2.5 text-sm sm:text-base font-medium">
-                <AlertCircle className="w-5 h-5 shrink-0" />
-                <span>לא ניתן להתחיל מפגש כרגע — הדמות אינה זמינה.</span>
-              </div>
               <Button
                 type="button"
-                variant="secondary"
+                variant="ghost"
                 size="sm"
-                icon={<RefreshCw className="w-4 h-4" />}
-                onClick={() => void loadInitialData(true)}
+                onClick={() => setStep(1)}
+                disabled={submitting}
               >
-                נסה שוב
+                החלף מטופל
               </Button>
             </div>
           )}
 
-          {/* Step 2 Title & Distinct Action Controls */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
-            <h2 className="text-2xl font-bold text-gray-900">פרטי המפגש</h2>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              {hasAnyTextInput && (
-                <button
+          {/* Missing character guard (no character picker) */}
+          {characters.length === 0 && (
+            <Alert
+              variant="warning"
+              action={
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
+                  icon={<RefreshCw className="w-4 h-4" />}
+                  onClick={() => void loadInitialData(true)}
+                >
+                  נסה שוב
+                </Button>
+              }
+            >
+              לא ניתן להתחיל מפגש כרגע — הדמות אינה זמינה.
+            </Alert>
+          )}
+
+          {/* Step 2 Title & Calm Utility Controls */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
+            <h2 className="text-lg font-semibold text-ink">מטרות ופרטי המפגש</h2>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {hasAnyTextInput && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
                   disabled={submitting}
                   onClick={handleClearFields}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 transition-colors disabled:opacity-50"
+                  icon={<Trash2 className="w-3.5 h-3.5" />}
                 >
-                  <Trash2 className="w-4 h-4 shrink-0" />
-                  <span>נקה שדות</span>
-                </button>
+                  נקה שדות
+                </Button>
               )}
 
               {!sessionsLoading && hasTextDefaults && (
-                <button
+                <Button
                   type="button"
+                  variant="primary"
+                  size="sm"
                   disabled={submitting}
                   onClick={handleLoadDefaultsClick}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white border border-emerald-600 hover:bg-emerald-700 shadow-sm transition-colors disabled:opacity-50"
+                  icon={<History className="w-3.5 h-3.5" />}
                 >
-                  <History className="w-4 h-4 shrink-0" />
-                  <span>מלא אוטומטית</span>
-                </button>
+                  טען מהמפגש הקודם
+                </Button>
               )}
             </div>
           </div>
 
           {/* Inline Overwrite Confirmation */}
           {confirmOverwrite && (
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-3 rounded-xl bg-gray-50 border border-gray-200 text-gray-800">
-              <span className="text-sm sm:text-base font-medium">
-                להחליף את התוכן הקיים?
-              </span>
-              <div className="flex items-center gap-2 shrink-0">
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  onClick={applyTextDefaults}
-                >
-                  החלף
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setConfirmOverwrite(false)}
-                >
-                  ביטול
-                </Button>
-              </div>
-            </div>
+            <Alert
+              variant="info"
+              action={
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={applyTextDefaults}
+                  >
+                    החלף
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setConfirmOverwrite(false)}
+                  >
+                    ביטול
+                  </Button>
+                </div>
+              }
+            >
+              להחליף את התוכן הקיים בנתונים מהמפגש הקודם?
+            </Alert>
           )}
 
-          <Card padding="lg" className="space-y-6 border-gray-200">
+          <Card padding="lg" className="space-y-5">
             <Input
               as="textarea"
               label="מטרות המפגש"
@@ -592,7 +608,7 @@ export function SessionSetupPage({
               }}
               error={errors.sessionGoals}
               rows={4}
-              className="text-base leading-relaxed p-3.5 rounded-xl"
+              className="text-[15px] rounded-xl"
             />
 
             <Input
@@ -605,26 +621,24 @@ export function SessionSetupPage({
                 setConfirmOverwrite(false);
               }}
               rows={2}
-              className="text-base leading-relaxed p-3.5 rounded-xl"
+              className="text-[15px] rounded-xl"
             />
           </Card>
 
           {/* Sensitive Boundaries */}
-          <div className="bg-amber-50/60 border border-amber-200 rounded-2xl p-5 space-y-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-                <ShieldAlert className="w-4 h-4" />
-              </div>
+          <div className="bg-status-warning-bg/75 border border-status-warning-border rounded-xl p-5 space-y-3">
+            <div className="flex items-center gap-2 text-status-warning-ink">
+              <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
               <label
                 htmlFor="sensitive-boundaries"
-                className="text-base font-semibold text-amber-950"
+                className="text-sm font-semibold"
               >
                 גבולות רגישים (אופציונלי)
               </label>
             </div>
             <textarea
               id="sensitive-boundaries"
-              className="w-full border border-amber-300 rounded-xl px-4 py-3 text-base bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-amber-500 transition-colors leading-relaxed"
+              className="w-full border border-status-warning-border rounded-xl px-3.5 py-2.5 text-[15px] bg-surface text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-status-warning-ink/30 transition-colors leading-relaxed"
               rows={3}
               placeholder="נושאים, מילים או מצבים שהדמות צריכה להימנע מהם..."
               value={sensitiveBoundaries}
@@ -635,24 +649,19 @@ export function SessionSetupPage({
             />
           </div>
 
-          {errors.submit && (
-            <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-red-700 text-base flex items-center gap-3">
-              <AlertCircle className="w-5 h-5 shrink-0" />
-              <span>{errors.submit}</span>
-            </div>
-          )}
+          {errors.submit && <Alert variant="error">{errors.submit}</Alert>}
 
           {/* Footer */}
-          <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 pt-5 border-t border-gray-200">
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 pt-5 border-t border-line">
             <Button
               type="button"
               variant="secondary"
               size="lg"
-              icon={<ArrowRight className="w-5 h-5" />}
+              icon={<ArrowRight className="w-4 h-4" />}
               onClick={() => setStep(1)}
               disabled={submitting}
             >
-              חזור
+              חזור לבחירת מטופל
             </Button>
 
             <Button
@@ -661,8 +670,8 @@ export function SessionSetupPage({
               size="lg"
               loading={submitting}
               disabled={!selectedCharacterId || submitting}
-              icon={<PlayCircle className="w-5 h-5" />}
-              className="px-10 shadow-md"
+              icon={<PlayCircle className="w-[18px] h-[18px]" />}
+              className="px-8"
             >
               הפעל מפגש
             </Button>

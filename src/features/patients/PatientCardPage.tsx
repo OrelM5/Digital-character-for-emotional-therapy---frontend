@@ -10,15 +10,16 @@ import {
   Sparkles,
   Target,
   FileText,
-  RefreshCw,
-  CheckCircle2,
-  X,
   AlertCircle,
   History,
   Eye,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { Badge } from '@/components/ui/Badge';
+import { Toast } from '@/components/ui/Toast';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { LoadingState } from '@/components/ui/LoadingState';
 import { PatientFormModal } from './components/PatientFormModal';
 import { getPatientById, updatePatient } from './api/patientsApi';
 import { getSessionsByPatient } from '@/features/history/api/historyApi';
@@ -94,61 +95,38 @@ export function PatientCardPage() {
 
   if (loading) {
     return (
-      <div
-        dir="rtl"
-        className="w-full max-w-5xl mx-auto flex flex-col items-center justify-center py-24 bg-white rounded-2xl border border-gray-200 shadow-sm"
-      >
-        <RefreshCw className="w-9 h-9 text-therapy-medium animate-spin mb-4" />
-        <p className="text-base font-medium text-gray-600">טוען את תיק המטופל...</p>
+      <div dir="rtl" className="w-full max-w-5xl mx-auto pb-12">
+        <LoadingState variant="detail" label="טוען את תיק המטופל..." />
       </div>
     );
   }
 
   if (!patient || error) {
     return (
-      <div dir="rtl" className="w-full max-w-3xl mx-auto space-y-6">
-        <Card padding="lg" className="text-center space-y-4 py-14">
-          <div className="mx-auto w-14 h-14 rounded-full bg-red-50 text-red-600 flex items-center justify-center">
-            <AlertCircle className="w-7 h-7" />
-          </div>
-          <h1 className="text-xl font-bold text-gray-900">
-            {error ?? 'מטופל לא נמצא'}
-          </h1>
-          <p className="text-base text-gray-500">
-            בדוק שהקישור תקין או חזור לרשימת המטופלים.
-          </p>
-          <div className="pt-2">
+      <div dir="rtl" className="w-full max-w-3xl mx-auto">
+        <EmptyState
+          icon={<AlertCircle className="w-6 h-6 text-status-danger-ink" />}
+          title={error ?? 'מטופל לא נמצא'}
+          description="בדוק שהקישור תקין או חזור לרשימת המטופלים."
+          action={
             <Button
               as={Link}
               to="/patients"
               variant="primary"
-              size="lg"
-              icon={<ArrowRight className="w-5 h-5" />}
+              size="md"
+              icon={<ArrowRight className="w-4 h-4" />}
             >
               חזרה לרשימת המטופלים
             </Button>
-          </div>
-        </Card>
+          }
+        />
       </div>
     );
   }
 
   return (
     <div dir="rtl" className="w-full max-w-5xl mx-auto space-y-6 pb-12">
-      {toastMessage && (
-        <div className="fixed bottom-6 left-6 z-50 flex items-center gap-3 bg-emerald-600 text-white px-5 py-3.5 rounded-xl shadow-lg">
-          <CheckCircle2 className="w-5 h-5 shrink-0" />
-          <span className="text-base font-medium">{toastMessage}</span>
-          <button
-            type="button"
-            onClick={() => setToastMessage(null)}
-            className="mr-2 text-emerald-200 hover:text-white"
-            aria-label="סגור הודעה"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
+      <Toast message={toastMessage} onClose={() => setToastMessage(null)} />
 
       {/* Back navigation */}
       <div>
@@ -156,43 +134,49 @@ export function PatientCardPage() {
           as={Link}
           to="/patients"
           variant="ghost"
-          size="md"
-          icon={<ArrowRight className="w-5 h-5" />}
-          className="text-base text-gray-700 hover:text-gray-900"
+          size="sm"
+          icon={<ArrowRight className="w-4 h-4" />}
         >
           חזרה לרשימת המטופלים
         </Button>
       </div>
 
-      {/* Hero card */}
-      <Card padding="lg" className="border-gray-200">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-          <div className="flex items-center gap-5">
-            <div className="w-16 h-16 rounded-full bg-gradient-to-br from-therapy-soft to-purple-100 text-therapy-strong font-bold text-2xl flex items-center justify-center border border-purple-200 shrink-0">
+      {/* Patient Dossier Header */}
+      <Card padding="lg">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-5">
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="w-14 h-14 rounded-full bg-therapy-soft text-therapy-ink font-semibold text-xl flex items-center justify-center border border-therapy-border shrink-0">
               {patient.displayAlias.slice(0, 1)}
             </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-3xl font-bold text-gray-900">{patient.displayAlias}</h1>
-              <span className="inline-flex items-center px-3.5 py-1 rounded-full text-base font-semibold bg-purple-50 text-purple-700 border border-purple-200">
-                גיל {patient.age}
-              </span>
+            <div className="space-y-1.5 min-w-0">
+              <h1 className="text-2xl sm:text-[1.75rem] font-semibold text-ink truncate">
+                {patient.displayAlias}
+              </h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="accent" className="tabular-nums">
+                  גיל {patient.age}
+                </Badge>
+                <Badge variant="neutral" className="tabular-nums">
+                  {sortedSessions.length} מפגשים
+                </Badge>
+              </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <Button
               as={Link}
               to={`/sessions/new?patientId=${patient.id}`}
               variant="primary"
-              size="lg"
-              icon={<PlayCircle className="w-5 h-5" />}
+              size="md"
+              icon={<PlayCircle className="w-4 h-4" />}
             >
               התחל מפגש
             </Button>
             <Button
               variant="secondary"
-              size="lg"
-              icon={<Edit3 className="w-5 h-5" />}
+              size="md"
+              icon={<Edit3 className="w-4 h-4" />}
               onClick={() => setIsEditOpen(true)}
             >
               עריכת פרטים
@@ -201,68 +185,63 @@ export function PatientCardPage() {
         </div>
       </Card>
 
-      {/* Patient details grid */}
-      <section className="space-y-4">
-        <h2 className="text-xl font-bold text-gray-900">פרטי תיק המטופל</h2>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {/* Personal details (confidential) */}
-          <Card padding="lg" className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-semibold text-gray-600">
-                <Shield className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>פרטים אישיים</span>
-              </div>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200">
-                חסוי — למטפל בלבד
-              </span>
-            </div>
-            <p className="text-base leading-relaxed text-gray-800 whitespace-pre-line">
-              {patient.personalDetails || 'לא הוזנו פרטים אישיים'}
-            </p>
-          </Card>
-
-          {/* Emotional background */}
-          <Card padding="lg" className="space-y-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-gray-600">
-              <Heart className="w-4 h-4 text-rose-500 shrink-0" />
+      {/* Clinical Hierarchy: Main Profile (8 cols) + Confidential & Notes (4 cols) */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <Card padding="lg" className="lg:col-span-8 space-y-6">
+          <div className="space-y-2">
+            <h2 className="text-sm font-semibold text-ink-secondary flex items-center gap-2">
+              <Heart className="w-4 h-4 text-therapy-ink shrink-0" aria-hidden="true" />
               <span>רקע רגשי</span>
-            </div>
-            <p className="text-base leading-relaxed text-gray-800 whitespace-pre-line">
+            </h2>
+            <p className="text-[15px] leading-relaxed text-ink whitespace-pre-line max-w-[68ch]">
               {patient.emotionalBackground || 'לא הוזן רקע רגשי'}
             </p>
-          </Card>
+          </div>
 
-          {/* Interests & safe topics */}
-          <Card padding="lg" className="space-y-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-gray-600">
-              <Sparkles className="w-4 h-4 text-therapy-medium shrink-0" />
+          <div className="space-y-2 pt-5 border-t border-line">
+            <h2 className="text-sm font-semibold text-ink-secondary flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-therapy-ink shrink-0" aria-hidden="true" />
               <span>תחומי עניין ונושאים בטוחים</span>
-            </div>
-            <p className="text-base leading-relaxed text-gray-800 whitespace-pre-line">
+            </h2>
+            <p className="text-[15px] leading-relaxed text-ink whitespace-pre-line max-w-[68ch]">
               {patient.interestsAndSafeTopics || 'לא הוזנו תחומי עניין'}
             </p>
-          </Card>
+          </div>
 
-          {/* Long-term goals */}
-          <Card padding="lg" className="space-y-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-gray-600">
-              <Target className="w-4 h-4 text-therapy-medium shrink-0" />
+          <div className="space-y-2 pt-5 border-t border-line">
+            <h2 className="text-sm font-semibold text-ink-secondary flex items-center gap-2">
+              <Target className="w-4 h-4 text-therapy-ink shrink-0" aria-hidden="true" />
               <span>מטרות טיפוליות ארוכות טווח</span>
-            </div>
-            <p className="text-base leading-relaxed text-gray-800 whitespace-pre-line">
+            </h2>
+            <p className="text-[15px] leading-relaxed text-ink whitespace-pre-line max-w-[68ch]">
               {patient.longTermGoals || 'לא הוזנו מטרות טיפוליות'}
             </p>
-          </Card>
+          </div>
+        </Card>
 
-          {/* Therapist notes (optional) */}
+        <div className="lg:col-span-4 space-y-5">
+          {/* Confidential Card */}
+          <div className="rounded-xl bg-status-warning-bg/75 border border-status-warning-border p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-status-warning-ink flex items-center gap-1.5">
+                <Shield className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>פרטים אישיים</span>
+              </h2>
+              <Badge variant="warning">חסוי — למטפל בלבד</Badge>
+            </div>
+            <p className="text-sm leading-relaxed text-status-warning-ink whitespace-pre-line">
+              {patient.personalDetails || 'לא הוזנו פרטים אישיים'}
+            </p>
+          </div>
+
+          {/* Therapist Notes */}
           {patient.therapistNotes && (
-            <Card padding="lg" className="space-y-3 bg-amber-50/50 border-amber-200 md:col-span-2">
-              <div className="flex items-center gap-2 text-sm font-semibold text-amber-800">
-                <FileText className="w-4 h-4 shrink-0" />
+            <Card padding="md" className="bg-surface-muted/60 space-y-2.5">
+              <h2 className="text-sm font-semibold text-ink flex items-center gap-2">
+                <FileText className="w-4 h-4 text-ink-secondary shrink-0" aria-hidden="true" />
                 <span>הערות מטפל</span>
-              </div>
-              <p className="text-base leading-relaxed text-gray-800 whitespace-pre-line">
+              </h2>
+              <p className="text-sm leading-relaxed text-ink-secondary whitespace-pre-line">
                 {patient.therapistNotes}
               </p>
             </Card>
@@ -274,18 +253,18 @@ export function PatientCardPage() {
       <section className="space-y-4 pt-2">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <Clock className="w-6 h-6 text-therapy-medium" />
-            <h2 className="text-xl font-bold text-gray-900">היסטוריית מפגשים</h2>
-            <span className="px-2.5 py-0.5 rounded-full text-sm font-semibold bg-gray-100 text-gray-700">
+            <Clock className="w-5 h-5 text-therapy-ink" aria-hidden="true" />
+            <h2 className="text-lg font-semibold text-ink">היסטוריית מפגשים</h2>
+            <Badge variant="neutral" className="tabular-nums">
               {sortedSessions.length}
-            </span>
+            </Badge>
           </div>
 
           <Button
             as={Link}
             to={`/history?patientId=${patient.id}`}
             variant="secondary"
-            size="md"
+            size="sm"
             icon={<History className="w-4 h-4" />}
           >
             לכל היסטוריית המפגשים
@@ -293,13 +272,13 @@ export function PatientCardPage() {
         </div>
 
         {sortedSessions.length === 0 ? (
-          <Card padding="lg" className="text-center py-12 border-dashed border-gray-300">
-            <p className="text-base text-gray-500">
-              טרם התקיימו מפגשים עם {patient.displayAlias}
-            </p>
-          </Card>
+          <EmptyState
+            icon={<Clock className="w-5 h-5" />}
+            title={`טרם התקיימו מפגשים עם ${patient.displayAlias}`}
+            description="לאחר קיום מפגש חי, הוא יופיע כאן עם סיכום ותמלול מלא."
+          />
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {sortedSessions.map((s) => {
               const sessionNumber = sessionNumberMap.get(s.id);
               const dateTime = formatSessionDateTimeHe(s.startedAt || s.endedAt);
@@ -309,38 +288,33 @@ export function PatientCardPage() {
                 : dateTime?.dateLabel ?? 'מפגש';
 
               return (
-                <Card key={s.id} padding="lg" className="hover:border-therapy-soft transition-colors">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="space-y-1.5 min-w-0">
-                      <div className="flex flex-wrap items-center gap-3">
-                        <span className="text-lg font-bold text-gray-900">{titleText}</span>
+                <Card key={s.id} padding="md" className="hover:border-line-strong transition-colors">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="text-base font-semibold text-ink">{titleText}</span>
 
                         {s.status === 'ACTIVE' && (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-sm font-semibold bg-purple-50 text-purple-700 border border-purple-200">
-                            <span className="w-2 h-2 rounded-full bg-therapy-medium animate-pulse-soft" />
+                          <Badge variant="accent" dot pulse>
                             פעיל
-                          </span>
+                          </Badge>
                         )}
 
                         {s.status === 'CREATED' && (
-                          <span className="px-3 py-0.5 rounded-full text-sm font-medium bg-gray-100 text-gray-600 border border-gray-200">
-                            ממתין להתחלה
-                          </span>
+                          <Badge variant="neutral">ממתין להתחלה</Badge>
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-gray-600">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-ink-muted tabular-nums">
                         {dateTime && (
                           <span>
                             {dateTime.dateLabel}{' '}
-                            <span dir="ltr" className="font-mono text-gray-500">
-                              {dateTime.timeLabel}
-                            </span>
+                            <span dir="ltr">{dateTime.timeLabel}</span>
                           </span>
                         )}
                         {durationLabel && (
                           <>
-                            {dateTime && <span className="text-gray-300">·</span>}
+                            {dateTime && <span aria-hidden="true">·</span>}
                             <span>{durationLabel}</span>
                           </>
                         )}
@@ -353,7 +327,7 @@ export function PatientCardPage() {
                           as={Link}
                           to={`/sessions/${s.id}/live`}
                           variant="primary"
-                          size="md"
+                          size="sm"
                           icon={<PlayCircle className="w-4 h-4" />}
                         >
                           כניסה למפגש פעיל
@@ -363,7 +337,7 @@ export function PatientCardPage() {
                           as={Link}
                           to={`/sessions/${s.id}/live`}
                           variant="secondary"
-                          size="md"
+                          size="sm"
                           icon={<PlayCircle className="w-4 h-4" />}
                         >
                           פתיחת מפגש
@@ -373,7 +347,7 @@ export function PatientCardPage() {
                           as={Link}
                           to={`/history?patientId=${patient.id}&sessionId=${s.id}`}
                           variant="secondary"
-                          size="md"
+                          size="sm"
                           icon={<Eye className="w-4 h-4" />}
                         >
                           צפייה במפגש

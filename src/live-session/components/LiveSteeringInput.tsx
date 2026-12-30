@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, type FormEvent, type KeyboardEvent } from 'react';
 import { Send, AlertCircle, CheckCircle2, Reply, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { Alert } from '@/components/ui/Alert';
 import { usePreferencesStore } from '@/core/store/usePreferencesStore';
 import type { LiveTranscriptItem } from '@/types/websocket.types';
 
@@ -105,40 +106,45 @@ export function LiveSteeringInput({
   }
 
   return (
-    <div className="bg-white border-t border-gray-200 p-4 space-y-3" dir="rtl">
-      <div className="flex items-center justify-between text-sm">
-        <span className="font-semibold text-gray-800">הנחיה סמויה לדמות</span>
-        {feedback && (
+    <div className="bg-surface border-t border-line p-4 space-y-2.5 shrink-0" dir="rtl">
+      <div className="flex items-center justify-between gap-2 text-xs sm:text-sm">
+        <span className="font-semibold text-ink">הנחיה סמויה לדמות</span>
+        {feedback ? (
           <span
-            className={`inline-flex items-center gap-1.5 font-medium ${
-              feedback.type === 'success' ? 'text-emerald-700' : 'text-red-700'
+            role="status"
+            className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+              feedback.type === 'success' ? 'text-status-success-ink' : 'text-status-danger-ink'
             }`}
           >
             {feedback.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4" />
+              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
             ) : (
-              <AlertCircle className="w-4 h-4" />
+              <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
             )}
             {feedback.text}
+          </span>
+        ) : (
+          <span className="hidden sm:inline text-xs text-ink-muted">
+            Enter לשליחה · Shift+Enter לשורה חדשה
           </span>
         )}
       </div>
 
       {quotedMessage && (
-        <div className="flex items-start gap-2.5 rounded-xl bg-therapy-soft/50 border-r-4 border-therapy-medium px-3.5 py-2.5 text-sm">
-          <Reply className="w-4 h-4 text-therapy-medium shrink-0 mt-0.5" />
+        <div className="flex items-start gap-2.5 rounded-xl bg-therapy-soft border border-therapy-border px-3.5 py-2.5 text-sm">
+          <Reply className="w-4 h-4 text-therapy-ink shrink-0 mt-0.5" aria-hidden="true" />
           <div className="flex-1 min-w-0">
-            <p className="font-semibold text-therapy-strong">
+            <p className="font-semibold text-therapy-ink text-xs">
               מתייחס לדברי {quotedSpeakerLabel}:
             </p>
-            <p className="text-gray-700 truncate">{quotedMessage.content}</p>
+            <p className="text-ink-secondary truncate mt-0.5">{quotedMessage.content}</p>
           </div>
           {onClearQuote && (
             <button
               type="button"
               onClick={onClearQuote}
               aria-label="בטל ציטוט הודעה"
-              className="p-1 text-gray-400 hover:text-gray-700 rounded-lg transition-colors"
+              className="inline-flex items-center justify-center w-7 h-7 text-therapy-ink-muted hover:text-therapy-ink hover:bg-surface/60 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-therapy-medium shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -147,14 +153,14 @@ export function LiveSteeringInput({
       )}
 
       {quickSteerings.length > 0 && !disabled && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
           {quickSteerings.map((preset) => (
             <button
               key={preset.id}
               type="button"
               title={preset.instruction}
               onClick={() => handleInsertPreset(preset.instruction)}
-              className="px-3 py-1.5 rounded-full text-xs font-medium bg-therapy-soft/60 text-therapy-strong border border-purple-200 hover:bg-purple-100 transition-colors"
+              className="px-3 py-1.5 rounded-full text-xs font-medium bg-surface-muted text-ink-secondary border border-line hover:border-therapy-medium hover:text-therapy-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-therapy-medium"
             >
               {preset.label}
             </button>
@@ -162,9 +168,10 @@ export function LiveSteeringInput({
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="flex items-end gap-3">
+      <form onSubmit={handleSubmit} className="flex items-end gap-2.5">
         <textarea
           ref={textareaRef}
+          aria-label="הקלד הנחיה סמויה לדמות"
           value={instruction}
           onChange={(e) => setInstruction(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -175,7 +182,7 @@ export function LiveSteeringInput({
           }
           disabled={disabled || sending}
           rows={2}
-          className="flex-1 border border-gray-300 rounded-xl px-4 py-2.5 text-base resize-none focus:outline-none focus:ring-2 focus:ring-therapy-medium disabled:opacity-50 leading-relaxed"
+          className="flex-1 border border-line-strong rounded-xl px-3.5 py-2.5 text-sm sm:text-[15px] bg-surface text-ink placeholder:text-ink-muted resize-none focus:outline-none focus:ring-2 focus:ring-therapy-medium/30 focus:border-therapy-medium disabled:bg-surface-muted disabled:text-ink-muted leading-relaxed transition-colors"
           dir="rtl"
         />
         <Button
@@ -191,10 +198,9 @@ export function LiveSteeringInput({
       </form>
 
       {disabled && (
-        <div className="flex items-center gap-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5">
-          <AlertCircle className="w-4 h-4 shrink-0" />
+        <Alert variant="warning" className="py-2 px-3 text-xs">
           ההנחיה הסמויה אינה זמינה כרגע (המפגש אינו פעיל).
-        </div>
+        </Alert>
       )}
     </div>
   );

@@ -6,13 +6,18 @@ import {
   FileText,
   Eye,
   RefreshCw,
-  AlertCircle,
   ArrowUpDown,
   X,
   Radio,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
+import { Badge } from '@/components/ui/Badge';
+import { Alert } from '@/components/ui/Alert';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { LoadingState } from '@/components/ui/LoadingState';
 import { getPatients } from '@/features/patients/api/patientsApi';
 import { getCharacters } from '@/features/sessions/api/sessionSetupApi';
 import type { Patient } from '@/types/patient.types';
@@ -215,28 +220,25 @@ export function SessionHistoryPage({
   return (
     <div dir="rtl" className="w-full max-w-6xl mx-auto space-y-6 pb-12">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-gray-200">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 bg-therapy-soft rounded-xl text-therapy-medium">
-            <History className="w-7 h-7" />
-          </div>
-          <h1 className="text-3xl font-bold text-gray-900">היסטוריית מפגשים</h1>
-        </div>
-
-        <Button
-          variant="secondary"
-          size="md"
-          onClick={() => void fetchSessions()}
-          disabled={loading}
-          icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />}
-        >
-          רענן
-        </Button>
-      </div>
+      <PageHeader
+        title="היסטוריית מפגשים"
+        description="עיון בסיכומים, תמלילי שיחה והערות מטפל ממפגשים קודמים"
+        action={
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={() => void fetchSessions()}
+            disabled={loading}
+            icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />}
+          >
+            רענן
+          </Button>
+        }
+      />
 
       {/* Active Session Banner */}
       {!loading && activeSessions.length > 0 && (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {activeSessions.map((active) => {
             const patientLabel = patientNameMap[active.patientId] || active.patientId;
             const num = sessionNumberMap.get(active.id);
@@ -244,27 +246,27 @@ export function SessionHistoryPage({
             return (
               <div
                 key={active.id}
-                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-2xl bg-gradient-to-l from-therapy-soft via-purple-50 to-white border border-therapy-medium/30 px-5 py-4 shadow-sm"
+                className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl bg-therapy-soft border border-therapy-border px-5 py-4"
               >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-11 h-11 rounded-full bg-therapy-medium/15 text-therapy-medium flex items-center justify-center shrink-0">
-                    <Radio className="w-5 h-5 animate-pulse-soft" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-base font-bold text-gray-900">
-                      מפגש פעיל כרגע עם {patientLabel}
-                      {num ? (
-                        <span className="font-medium text-gray-600"> · מפגש {num}</span>
-                      ) : null}
-                    </p>
-                  </div>
+                <div className="flex flex-wrap items-center gap-3 min-w-0">
+                  <Badge variant="accent" dot pulse>
+                    מפגש פעיל
+                  </Badge>
+                  <p className="text-sm sm:text-base font-semibold text-therapy-ink">
+                    {patientLabel}
+                    {num ? (
+                      <span className="font-normal text-therapy-ink-muted tabular-nums">
+                        {' '}· מפגש {num}
+                      </span>
+                    ) : null}
+                  </p>
                 </div>
 
                 <Button
                   as={Link}
                   to={`/sessions/${active.id}/live`}
                   variant="primary"
-                  size="md"
+                  size="sm"
                   icon={<Radio className="w-4 h-4" />}
                   className="shrink-0"
                 >
@@ -277,15 +279,15 @@ export function SessionHistoryPage({
       )}
 
       {/* Filter & Search Bar */}
-      <Card padding="lg" className="border-gray-200 space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+      <Card padding="md" className="space-y-3.5">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
           {/* Patient Select */}
           <div className="md:col-span-4">
             <select
               aria-label="סינון לפי מטופל"
               value={selectedPatientId}
               onChange={(e) => handlePatientFilterChange(e.target.value)}
-              className="w-full border border-gray-300 rounded-xl px-4 py-3 text-base bg-white focus:outline-none focus:ring-2 focus:ring-therapy-medium transition-colors"
+              className="w-full border border-line-strong rounded-xl px-3.5 py-2.5 text-sm bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-therapy-medium/30 focus:border-therapy-medium transition-colors"
             >
               <option value="">כל המטופלים</option>
               {patients.map((p) => (
@@ -298,36 +300,35 @@ export function SessionHistoryPage({
 
           {/* Search Input */}
           <div className="md:col-span-8">
-            <div className="relative">
-              <Search className="w-5 h-5 text-gray-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                aria-label="חיפוש בהיסטוריית המפגשים"
-                placeholder="חיפוש בהיסטוריית המפגשים..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full border border-gray-300 rounded-xl pr-11 pl-10 py-3 text-base bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-therapy-medium transition-colors"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="נקה חיפוש"
-                  className="absolute left-3 top-1/2 -translate-y-1/2 p-1.5 text-gray-400 hover:text-gray-700 rounded-lg"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
+            <Input
+              aria-label="חיפוש בהיסטוריית המפגשים"
+              placeholder="חיפוש לפי מטופל, מטרות, סיכום או הערות..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              icon={<Search className="w-4 h-4" />}
+              className="rounded-xl"
+              endAdornment={
+                searchQuery ? (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="נקה חיפוש"
+                    className="inline-flex items-center justify-center w-8 h-8 text-ink-muted hover:text-ink rounded-lg transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                ) : undefined
+              }
+            />
           </div>
         </div>
 
         {/* Result Count + Reset + Sort */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-gray-100 text-sm text-gray-600">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-line text-sm text-ink-muted">
           <div className="flex items-center gap-4">
-            <span>
-              סה״כ:{' '}
-              <span className="font-bold text-gray-900">
+            <span className="tabular-nums">
+              סה״כ{' '}
+              <span className="font-semibold text-ink">
                 {completedSessions.length}
               </span>{' '}
               מפגשים
@@ -337,7 +338,7 @@ export function SessionHistoryPage({
               <button
                 type="button"
                 onClick={resetAllFilters}
-                className="text-therapy-medium hover:text-therapy-strong font-medium underline underline-offset-2"
+                className="text-therapy-ink hover:text-therapy-strong font-medium underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-therapy-medium rounded"
               >
                 נקה סינון
               </button>
@@ -349,9 +350,9 @@ export function SessionHistoryPage({
             onClick={() =>
               setSortOrder((prev) => (prev === 'newest' ? 'oldest' : 'newest'))
             }
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-line bg-surface text-xs font-medium text-ink-secondary hover:bg-surface-muted hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-therapy-medium"
           >
-            <ArrowUpDown className="w-4 h-4 text-gray-400" />
+            <ArrowUpDown className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
             {sortOrder === 'newest' ? 'חדש לישן' : 'ישן לחדש'}
           </button>
         </div>
@@ -359,43 +360,37 @@ export function SessionHistoryPage({
 
       {/* Main Content */}
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-24 bg-white rounded-2xl border border-gray-200 shadow-sm">
-          <RefreshCw className="w-9 h-9 text-therapy-medium animate-spin mb-4" />
-          <p className="text-base font-medium text-gray-600">
-            טוען את היסטוריית המפגשים...
-          </p>
-        </div>
+        <LoadingState variant="list" label="טוען את היסטוריית המפגשים..." />
       ) : error ? (
-        <div className="p-6 bg-red-50 border border-red-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-red-700">
-          <div className="flex items-center gap-3">
-            <AlertCircle className="w-6 h-6 shrink-0" />
-            <span className="text-base font-medium">{error}</span>
-          </div>
-          <Button size="md" variant="secondary" onClick={() => void fetchSessions()}>
-            נסה שוב
-          </Button>
-        </div>
-      ) : completedSessions.length === 0 ? (
-        <div className="text-center py-20 bg-white rounded-2xl border border-dashed border-gray-300 p-8 space-y-5">
-          <div className="mx-auto w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center text-gray-400">
-            <History className="w-8 h-8" />
-          </div>
-          <div>
-            <h3 className="text-xl font-semibold text-gray-900">לא נמצאו מפגשים</h3>
-            <p className="text-base text-gray-500 mt-2">
-              {hasActiveFilters
-                ? 'לא נמצאו מפגשים התואמים את הסינון שנבחר.'
-                : 'לאחר סיום מפגש חי, הוא יופיע כאן.'}
-            </p>
-          </div>
-          {hasActiveFilters && (
-            <Button variant="secondary" size="md" onClick={resetAllFilters}>
-              איפוס סינונים
+        <Alert
+          variant="error"
+          action={
+            <Button size="sm" variant="secondary" onClick={() => void fetchSessions()}>
+              נסה שוב
             </Button>
-          )}
-        </div>
+          }
+        >
+          {error}
+        </Alert>
+      ) : completedSessions.length === 0 ? (
+        <EmptyState
+          icon={<History className="w-6 h-6" />}
+          title="לא נמצאו מפגשים"
+          description={
+            hasActiveFilters
+              ? 'לא נמצאו מפגשים התואמים את הסינון שנבחר.'
+              : 'לאחר סיום מפגש חי, הוא יופיע כאן.'
+          }
+          action={
+            hasActiveFilters ? (
+              <Button variant="secondary" size="md" onClick={resetAllFilters}>
+                איפוס סינונים
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {completedSessions.map((session) => {
             const patientLabel = patientNameMap[session.patientId] || session.patientId;
             const sessionNumber = sessionNumberMap.get(session.id);
@@ -404,61 +399,49 @@ export function SessionHistoryPage({
             const hasNotes = Boolean(session.therapistSessionNotes?.trim());
 
             return (
-              <div
+              <article
                 key={session.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => void handleOpenTranscript(session)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    void handleOpenTranscript(session);
-                  }
-                }}
-                className="bg-white rounded-2xl border border-gray-200 hover:border-therapy-medium/60 hover:shadow-md transition-all p-5 sm:p-6 cursor-pointer focus:outline-none focus:ring-2 focus:ring-therapy-medium/40"
+                className="bg-surface rounded-xl border border-line hover:border-line-strong shadow-card transition-colors p-5"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                  <div className="space-y-2 min-w-0">
-                    {/* Identity row: Bold patient name + calm session number */}
-                    <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                      <h2 className="text-xl font-bold text-gray-900 truncate">
+                  <div className="space-y-1.5 min-w-0">
+                    {/* Identity row */}
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <h2 className="text-base sm:text-lg font-semibold text-ink truncate">
                         {patientLabel}
                       </h2>
                       {sessionNumber && (
-                        <span className="text-base font-medium text-gray-500">
+                        <span className="text-sm font-medium text-ink-muted tabular-nums">
                           · מפגש {sessionNumber}
                         </span>
                       )}
                       {hasNotes && (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 ms-1">
-                          <FileText className="w-3.5 h-3.5" />
+                        <Badge variant="neutral" icon={<FileText className="w-3 h-3" />}>
                           כולל הערות
-                        </span>
+                        </Badge>
                       )}
                     </div>
 
-                    {/* Calm single metadata row */}
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm sm:text-base text-gray-600">
+                    {/* Metadata row */}
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-ink-muted tabular-nums">
                       {dateTime && (
                         <span>
                           {dateTime.dateLabel}{' '}
-                          <span dir="ltr" className="font-mono text-gray-500">
-                            {dateTime.timeLabel}
-                          </span>
+                          <span dir="ltr">{dateTime.timeLabel}</span>
                         </span>
                       )}
                       {durationLabel && (
                         <>
-                          {dateTime && <span className="text-gray-300">·</span>}
+                          {dateTime && <span aria-hidden="true">·</span>}
                           <span>{durationLabel}</span>
                         </>
                       )}
                     </div>
                   </div>
 
-                  <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <div className="shrink-0">
                     <Button
-                      variant="primary"
+                      variant="secondary"
                       size="md"
                       icon={<Eye className="w-4 h-4" />}
                       onClick={() => void handleOpenTranscript(session)}
@@ -467,7 +450,7 @@ export function SessionHistoryPage({
                     </Button>
                   </div>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
