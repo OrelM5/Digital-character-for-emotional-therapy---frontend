@@ -101,7 +101,7 @@ function parseServerWsEvent(raw: unknown): ServerWsEvent | null {
   if (type === 'AUTH_OK' && typeof candidate.sessionId === 'string') {
     return { type: 'AUTH_OK', sessionId: candidate.sessionId };
   }
-  if (type === 'AUTH_ERROR') {
+  if (type === 'AUTH_ERROR' || type === 'ERROR') {
     return {
       type: 'AUTH_ERROR',
       message: typeof candidate.message === 'string' ? candidate.message : undefined,
