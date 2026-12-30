@@ -17,7 +17,6 @@ export default defineConfig({
           process.env.VITE_API_BASE_URL ??
           'https://team2-core-data-service-production.up.railway.app',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, ''),
       },
     },
   },
