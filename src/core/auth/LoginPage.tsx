@@ -98,7 +98,6 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState('');
-  const [specialty, setSpecialty] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -129,7 +128,6 @@ export function LoginPage() {
               email: email.trim(),
               password,
               fullName: fullName.trim(),
-              specialty: specialty.trim() || undefined,
             });
 
       setAuth(authResponse.accessToken, authResponse.therapist, authResponse.expiresIn);
@@ -149,24 +147,30 @@ export function LoginPage() {
     >
       <Card padding="lg" className="w-full max-w-md shadow-xl border-gray-100">
         {/* Header */}
-        <div className="flex flex-col items-center mb-6">
-          <div className="bg-therapy-medium rounded-2xl p-3 mb-3 shadow-md">
+        <div className="flex flex-col items-center mb-7">
+          <div className="bg-therapy-medium rounded-2xl p-3.5 mb-3.5 shadow-md">
             <Heart className="w-8 h-8 text-white" />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900">מרכז ניהול הטיפולים</h1>
-          <p className="text-gray-500 mt-1 text-sm text-center">
-            ניהול מטופלים, תכנון ומעקב אחר מפגשים טיפוליים
+          <h1 className="text-3xl font-bold text-gray-900">מרכז טיפולים</h1>
+          <p className="text-gray-500 mt-1.5 text-base text-center">
+            ניהול מטופלים ומעקב אחר מפגשים
           </p>
         </div>
 
         {/* Mode Tabs: Login / Register */}
-        <div className="grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-xl mb-5">
+        <div
+          role="tablist"
+          aria-label="התחברות או הרשמה"
+          className="grid grid-cols-2 gap-1.5 p-1 bg-gray-100 rounded-xl mb-6"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'login'}
             onClick={() => switchMode('login')}
-            className={`py-2 text-xs font-semibold rounded-lg transition-colors ${
+            className={`py-2.5 text-base font-semibold rounded-lg transition-colors ${
               mode === 'login'
-                ? 'bg-white text-gray-900 shadow-xs'
+                ? 'bg-white text-gray-900 shadow-sm'
                 : 'text-gray-600 hover:text-gray-900'
             }`}
           >
@@ -174,10 +178,12 @@ export function LoginPage() {
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'register'}
             onClick={() => switchMode('register')}
-            className={`py-2 text-xs font-semibold rounded-lg transition-colors ${
+            className={`py-2.5 text-base font-semibold rounded-lg transition-colors ${
               mode === 'register'
-                ? 'bg-white text-gray-900 shadow-xs'
+                ? 'bg-white text-gray-900 shadow-sm'
                 : 'text-gray-600 hover:text-gray-900'
             }`}
           >
@@ -189,37 +195,29 @@ export function LoginPage() {
         {error && (
           <div
             role="alert"
-            className="mb-4 bg-red-50 border border-red-200 rounded-xl p-3 flex items-start gap-2 text-xs text-red-700"
+            className="mb-5 bg-red-50 border border-red-200 rounded-xl p-3.5 flex items-start gap-2.5 text-sm text-red-700"
           >
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
         )}
 
         {/* Login / Register Form */}
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
           {mode === 'register' && (
-            <>
-              <Input
-                label="שם מלא *"
-                type="text"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                required
-                placeholder="לדוגמה: ד״ר שרה לוי"
-              />
-              <Input
-                label="תחום התמחות (אופציונלי)"
-                type="text"
-                value={specialty}
-                onChange={(e) => setSpecialty(e.target.value)}
-                placeholder="לדוגמה: CBT, חרדה חברתית, ADHD"
-              />
-            </>
+            <Input
+              label="שם מלא"
+              type="text"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              required
+              placeholder="לדוגמה: שרה לוי"
+              className="py-3 text-base rounded-xl"
+            />
           )}
 
           <Input
-            label="אימייל מטפל/ת *"
+            label="אימייל"
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -227,6 +225,7 @@ export function LoginPage() {
             autoComplete="email"
             dir="ltr"
             placeholder="therapist@example.com"
+            className="py-3 text-base rounded-xl"
           />
 
           <div>
@@ -234,7 +233,7 @@ export function LoginPage() {
               htmlFor="login-password"
               className="block text-sm font-medium text-gray-700 mb-1"
             >
-              סיסמה *
+              סיסמה
             </label>
             <div className="relative">
               <Input
@@ -246,31 +245,35 @@ export function LoginPage() {
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 dir="ltr"
                 placeholder="••••••••"
-                className="pr-10"
+                className="py-3 pr-11 text-base rounded-xl"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'הסתר סיסמה' : 'הצג סיסמה'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 focus:outline-none focus:text-therapy-medium rounded"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-gray-400 hover:text-gray-700 focus:outline-none focus:text-therapy-medium rounded-lg"
               >
                 {showPassword ? (
-                  <EyeOff className="w-4 h-4" />
+                  <EyeOff className="w-5 h-5" />
                 ) : (
-                  <Eye className="w-4 h-4" />
+                  <Eye className="w-5 h-5" />
                 )}
               </button>
             </div>
+            {mode === 'register' && (
+              <p className="mt-1.5 text-xs text-gray-500">לפחות 6 תווים</p>
+            )}
           </div>
 
           <Button
             type="submit"
+            size="lg"
             fullWidth
             loading={submitting}
             disabled={submitting}
-            icon={mode === 'login' ? <LogIn className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
+            icon={mode === 'login' ? <LogIn className="w-5 h-5" /> : <UserPlus className="w-5 h-5" />}
           >
-            {mode === 'login' ? 'כניסה למערכת' : 'הרשמה וכניסה למערכת'}
+            {mode === 'login' ? 'כניסה למערכת' : 'יצירת חשבון וכניסה'}
           </Button>
         </form>
       </Card>

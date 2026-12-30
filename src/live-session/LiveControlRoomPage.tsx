@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   StopCircle,
@@ -11,6 +11,9 @@ import {
   Target,
   Compass,
   ShieldAlert,
+  FileText,
+  Save,
+  CheckCircle2,
 } from 'lucide-react';
 import { apiClient } from '@/core/api/axiosClient';
 import { useLiveSessionSocket } from '@/live-session/hooks/useLiveSessionSocket';
@@ -18,25 +21,16 @@ import { LiveTranscript } from '@/live-session/components/LiveTranscript';
 import { LiveSteeringInput } from '@/live-session/components/LiveSteeringInput';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import type { Session, SessionDetails } from '@/types/session.types';
+import type { Patient } from '@/types/patient.types';
+import type { Character } from '@/types/character.types';
+import type {
+  Session,
+  SessionDetails,
+  UpdateSessionNotesRequest,
+} from '@/types/session.types';
 import type { LiveTranscriptItem } from '@/types/websocket.types';
 
-const ANIMATION_LABELS_HE: Record<string, string> = {
-  idle: 'בהמתנה רגועה',
-  listen: 'מקשיבה בקשב',
-  think: 'חושבת ומתבוננת',
-  wave: 'מנופפת לשלום',
-  talk_warm: 'שיחה חמה ואמפתית',
-  talk_happy: 'שמחה ומעודדת',
-  talk_curious: 'סקרנית ומתעניינת',
-  talk_calm: 'טון רגוע ומרגיע',
-  clap: 'מחיאת כפיים ועידוד',
-  hug_gesture: 'מחווה חמה של חיבוק',
-};
-
-function formatAnimationLabel(triggerId: string): string {
-  return ANIMATION_LABELS_HE[triggerId] ?? triggerId;
-}
+type SideTab = 'focus' | 'notes';
 
 function formatElapsed(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -64,14 +58,57 @@ function getOrInitSessionStartMs(sessionId: string | undefined): number {
   }
 }
 
+function getNotesDraftKey(sessionId: string): string {
+  return `live-session-notes-draft:${sessionId}`;
+}
+
+function getNotesDraft(sessionId: string): string | null {
+  try {
+    return sessionStorage.getItem(getNotesDraftKey(sessionId));
+  } catch {
+    return null;
+  }
+}
+
+function saveNotesDraft(sessionId: string, value: string): void {
+  try {
+    sessionStorage.setItem(getNotesDraftKey(sessionId), value);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function clearNotesDraft(sessionId: string): void {
+  try {
+    sessionStorage.removeItem(getNotesDraftKey(sessionId));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function LiveControlRoomPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
 
   const [sessionInfo, setSessionInfo] = useState<SessionDetails | null>(null);
+  const [patientName, setPatientName] = useState<string | undefined>(undefined);
+  const [character, setCharacter] = useState<Character | null>(null);
   const [quotedMessage, setQuotedMessage] = useState<LiveTranscriptItem | null>(null);
+  const [confirmEndSession, setConfirmEndSession] = useState(false);
   const [endingSession, setEndingSession] = useState(false);
   const [endError, setEndError] = useState<string | null>(null);
+
+  // Side panel state (Live Notes default / Focus)
+  const [sideTab, setSideTab] = useState<SideTab>('notes');
+  const [notes, setNotes] = useState('');
+  const [savedNotesSnapshot, setSavedNotesSnapshot] = useState('');
+  const [savingNotes, setSavingNotes] = useState(false);
+  const [notesSaved, setNotesSaved] = useState(false);
+  const [notesError, setNotesError] = useState<string | null>(null);
+  const notesTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const notesSavedTimerRef = useRef<number | null>(null);
+  const notesInitializedRef = useRef(false);
+
   const [sessionStartMs, setSessionStartMs] = useState<number>(() =>
     getOrInitSessionStartMs(sessionId),
   );
@@ -89,7 +126,15 @@ export function LiveControlRoomPage() {
     disconnect,
   } = useLiveSessionSocket(sessionId ?? '');
 
-  // Load session metadata from Team 2 REST
+  useEffect(() => {
+    return () => {
+      if (notesSavedTimerRef.current !== null) {
+        window.clearTimeout(notesSavedTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Load session, patient, and character metadata from Team 2 REST
   useEffect(() => {
     if (!sessionId) return;
     let mounted = true;
@@ -97,14 +142,33 @@ export function LiveControlRoomPage() {
     const initialStart = getOrInitSessionStartMs(sessionId);
     setSessionStartMs(initialStart);
     setElapsedSeconds(Math.max(0, Math.floor((Date.now() - initialStart) / 1000)));
+    setPatientName(undefined);
+    setCharacter(null);
+    notesInitializedRef.current = false;
+    setNotes('');
+    setSavedNotesSnapshot('');
+    setNotesError(null);
+    setNotesSaved(false);
 
     apiClient
       .get<SessionDetails>(`/sessions/${encodeURIComponent(sessionId)}`)
       .then((res) => {
         if (!mounted) return;
-        setSessionInfo(res.data);
-        if (res.data.startedAt) {
-          const startedMs = Date.parse(res.data.startedAt);
+        const details = res.data;
+        setSessionInfo(details);
+
+        const serverNotes = details.therapistSessionNotes ?? '';
+        const storedDraft = getNotesDraft(sessionId);
+        setSavedNotesSnapshot(serverNotes);
+        if (storedDraft !== null && storedDraft !== serverNotes) {
+          setNotes(storedDraft);
+        } else {
+          setNotes(serverNotes);
+        }
+        notesInitializedRef.current = true;
+
+        if (details.startedAt) {
+          const startedMs = Date.parse(details.startedAt);
           if (!Number.isNaN(startedMs)) {
             setSessionStartMs(startedMs);
             setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedMs) / 1000)));
@@ -115,15 +179,54 @@ export function LiveControlRoomPage() {
             }
           }
         }
+
+        const fetchPatient = details.patientId
+          ? apiClient
+              .get<Patient>(`/patients/${encodeURIComponent(details.patientId)}`)
+              .then((pRes) => {
+                if (mounted && pRes.data?.displayAlias) {
+                  setPatientName(pRes.data.displayAlias);
+                }
+              })
+              .catch(() => {
+                // Non-blocking fallback
+              })
+          : Promise.resolve();
+
+        const fetchCharacter = details.characterId
+          ? apiClient
+              .get<Character[]>('/characters')
+              .then((cRes) => {
+                if (!mounted || !Array.isArray(cRes.data)) return;
+                const matched = cRes.data.find((c) => c.id === details.characterId) ?? null;
+                setCharacter(matched);
+              })
+              .catch(() => {
+                // Non-blocking fallback
+              })
+          : Promise.resolve();
+
+        void Promise.all([fetchPatient, fetchCharacter]);
       })
       .catch(() => {
-        // Non-blocking: live control room remains usable even if metadata fetch fails
+        if (!mounted) return;
+        const storedDraft = getNotesDraft(sessionId);
+        if (storedDraft !== null) {
+          setNotes(storedDraft);
+        }
+        notesInitializedRef.current = true;
       });
 
     return () => {
       mounted = false;
     };
   }, [sessionId]);
+
+  useEffect(() => {
+    if (sessionEnded) {
+      setConfirmEndSession(false);
+    }
+  }, [sessionEnded]);
 
   // Live session elapsed timer anchored to sessionStartMs (survives refresh & HMR)
   useEffect(() => {
@@ -136,6 +239,16 @@ export function LiveControlRoomPage() {
     return () => clearInterval(intervalId);
   }, [sessionEnded, sessionStartMs]);
 
+  const animationDisplayMap = useMemo(() => {
+    const map = new Map<string, string>();
+    if (character?.availableAnimations) {
+      for (const anim of character.availableAnimations) {
+        map.set(anim.animationTriggerId, anim.displayName);
+      }
+    }
+    return map;
+  }, [character]);
+
   const latestAnimationTriggerId = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i -= 1) {
       const item = messages[i];
@@ -146,23 +259,111 @@ export function LiveControlRoomPage() {
     return null;
   }, [messages]);
 
+  const liveCharacterStateLabel = useMemo(() => {
+    if (!isFinite(elapsedSeconds) || sessionEnded) {
+      return 'המפגש הסתיים';
+    }
+    if (latestAnimationTriggerId) {
+      return animationDisplayMap.get(latestAnimationTriggerId) ?? 'בשיחה';
+    }
+    return status === 'connected' ? 'מוכנה לשיחה' : 'ממתינה לחיבור';
+  }, [animationDisplayMap, elapsedSeconds, latestAnimationTriggerId, sessionEnded, status]);
+
+  const hasUnsavedNotes = notes !== savedNotesSnapshot;
+
+  // Auto-backup unsaved live notes draft to sessionStorage
+  useEffect(() => {
+    if (!sessionId || !notesInitializedRef.current) return;
+    if (notes !== savedNotesSnapshot) {
+      saveNotesDraft(sessionId, notes);
+    } else {
+      clearNotesDraft(sessionId);
+    }
+  }, [sessionId, notes, savedNotesSnapshot]);
+
+  async function handleSaveNotes() {
+    if (!sessionId || savingNotes) return;
+    setSavingNotes(true);
+    setNotesError(null);
+    setNotesSaved(false);
+    const payload: UpdateSessionNotesRequest = {
+      therapistSessionNotes: notes,
+    };
+    try {
+      const res = await apiClient.patch<Session>(
+        `/sessions/${encodeURIComponent(sessionId)}/notes`,
+        payload,
+      );
+      const persisted = res.data?.therapistSessionNotes ?? notes;
+      setSavedNotesSnapshot(persisted);
+      clearNotesDraft(sessionId);
+      setNotesSaved(true);
+      if (notesSavedTimerRef.current !== null) {
+        window.clearTimeout(notesSavedTimerRef.current);
+      }
+      notesSavedTimerRef.current = window.setTimeout(() => {
+        setNotesSaved(false);
+        notesSavedTimerRef.current = null;
+      }, 3000);
+    } catch {
+      setNotesError('שמירת ההערות נכשלה. נסה שוב.');
+    } finally {
+      setSavingNotes(false);
+    }
+  }
+
+  function handleQuoteToNotes(item: LiveTranscriptItem) {
+    const time = new Date(item.timestampMs).toLocaleTimeString('he-IL', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const quoteLine = `״${item.content}״ (${time})\n`;
+    setNotes((prev) => {
+      if (!prev) return quoteLine;
+      return prev.endsWith('\n') ? `${prev}${quoteLine}` : `${prev}\n${quoteLine}`;
+    });
+    setNotesSaved(false);
+    setNotesError(null);
+    setSideTab('notes');
+    window.setTimeout(() => {
+      notesTextareaRef.current?.focus();
+    }, 0);
+  }
+
   // End session strictly via Team 2 REST, disconnect WS, navigate to /history
   async function handleEndSession() {
     if (!sessionId || endingSession) return;
     setEndingSession(true);
     setEndError(null);
     try {
+      if (hasUnsavedNotes) {
+        const payload: UpdateSessionNotesRequest = {
+          therapistSessionNotes: notes,
+        };
+        try {
+          await apiClient.patch<Session>(
+            `/sessions/${encodeURIComponent(sessionId)}/notes`,
+            payload,
+          );
+          setSavedNotesSnapshot(notes);
+        } catch {
+          // Do not block ending the session if notes save fails
+        }
+      }
+
       await apiClient.post<Session>(`/sessions/${encodeURIComponent(sessionId)}/end`);
       try {
         sessionStorage.removeItem(`live-session-start:${sessionId}`);
       } catch {
         // Ignore storage errors
       }
+      clearNotesDraft(sessionId);
       disconnect();
       navigate('/history', { replace: true });
     } catch (err) {
       console.error('[LiveControlRoom] Failed to call /sessions/:id/end:', err);
-      setEndError('סיום המפגש בשרת נכשל. אנא נסה שוב.');
+      setEndError('סיום המפגש נכשל. אנא נסה שוב.');
+      setConfirmEndSession(false);
     } finally {
       setEndingSession(false);
     }
@@ -182,42 +383,52 @@ export function LiveControlRoomPage() {
       ? 'שגיאת חיבור'
       : 'מנותק';
 
+  const hasFocusContent = Boolean(
+    sessionInfo &&
+      (sessionInfo.sessionGoals ||
+        sessionInfo.focusTopics ||
+        sessionInfo.sensitiveBoundaries),
+  );
+
   return (
     <div className="h-[calc(100vh-3rem)] flex flex-col" dir="rtl">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div className="flex items-center gap-3">
-          <h1 className="text-xl font-bold text-gray-900">חדר שליטה חי</h1>
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
+          <h1 className="text-2xl font-bold text-gray-900 truncate">
+            מפגש חי{patientName ? ` · ${patientName}` : ''}
+          </h1>
+
           <span
-            className={`flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full ${
+            className={`inline-flex items-center gap-1.5 text-sm font-medium px-3 py-1 rounded-full ${
               isConnected
-                ? 'bg-green-100 text-green-700'
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                 : status === 'connecting' || status === 'reconnecting'
-                ? 'bg-yellow-100 text-yellow-700'
-                : 'bg-red-100 text-red-700'
+                ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                : 'bg-red-50 text-red-700 border border-red-200'
             }`}
           >
             {isConnected ? (
-              <Wifi className="w-3 h-3" />
+              <Wifi className="w-3.5 h-3.5" />
             ) : (
-              <WifiOff className="w-3 h-3" />
+              <WifiOff className="w-3.5 h-3.5" />
             )}
             {statusLabel}
           </span>
 
-          <span className="flex items-center gap-1 text-xs font-mono text-gray-600 bg-white border border-gray-200 px-2.5 py-1 rounded-full">
-            <Clock className="w-3 h-3 text-gray-400" />
+          <span className="inline-flex items-center gap-1.5 text-sm font-mono text-gray-700 bg-white border border-gray-200 px-3 py-1 rounded-full">
+            <Clock className="w-3.5 h-3.5 text-gray-400" />
             {formatElapsed(elapsedSeconds)}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {isDisconnectedOrError && !sessionEnded && (
             <Button
               variant="secondary"
-              size="sm"
+              size="md"
               onClick={reconnect}
-              icon={<RefreshCw className="w-3.5 h-3.5" />}
+              icon={<RefreshCw className="w-4 h-4" />}
             >
               התחבר מחדש
             </Button>
@@ -225,9 +436,9 @@ export function LiveControlRoomPage() {
 
           <Button
             variant="danger"
-            loading={endingSession}
-            disabled={sessionEnded}
-            onClick={handleEndSession}
+            size="md"
+            disabled={sessionEnded || endingSession || confirmEndSession}
+            onClick={() => setConfirmEndSession(true)}
             icon={<StopCircle className="w-4 h-4" />}
           >
             סיים מפגש
@@ -235,30 +446,62 @@ export function LiveControlRoomPage() {
         </div>
       </div>
 
+      {/* End Session Confirmation Banner */}
+      {confirmEndSession && !sessionEnded && (
+        <div
+          role="alert"
+          className="mb-3 bg-red-50 border border-red-200 rounded-2xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+        >
+          <span className="text-base font-semibold text-red-800">
+            לסיים את המפגש הפעיל?
+          </span>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <Button
+              variant="danger"
+              size="md"
+              loading={endingSession}
+              onClick={() => void handleEndSession()}
+            >
+              כן, סיים מפגש
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              disabled={endingSession}
+              onClick={() => setConfirmEndSession(false)}
+            >
+              ביטול
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Banners */}
       {endError && (
-        <div className="mb-3 bg-red-50 border border-red-200 rounded-xl px-4 py-2.5 flex items-center gap-2 text-xs text-red-700">
+        <div className="mb-3 bg-red-50 border border-red-200 rounded-xl px-4 py-3 flex items-center gap-2 text-sm text-red-700">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{endError}</span>
         </div>
       )}
 
       {errorMessage && (
-        <div className="mb-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2.5 flex items-center gap-2 text-xs text-amber-800">
+        <div className="mb-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-center gap-2 text-sm text-amber-800">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{errorMessage}</span>
         </div>
       )}
 
       {sessionEnded && (
-        <div className="mb-3 bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-blue-800">
-          <span>המפגש הסתיים בשרת. ניתן לעבור לארכיון המפגשים כדי לצפות בסיכום ובתמלול המלא.</span>
+        <div className="mb-3 bg-blue-100 border border-blue-200 rounded-xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-sm text-blue-700">
+          <span className="font-medium">
+            המפגש הסתיים. ניתן לעבור להיסטוריית המפגשים כדי לצפות בסיכום ובתמלול.
+          </span>
           <Button
-            size="sm"
+            size="md"
             variant="secondary"
             onClick={() => navigate('/history', { replace: true })}
           >
-            לארכיון המפגשים
+            להיסטוריית המפגשים
           </Button>
         </div>
       )}
@@ -271,100 +514,206 @@ export function LiveControlRoomPage() {
             <LiveTranscript
               messages={messages}
               isConnected={isConnected}
+              patientName={patientName}
+              characterName={character?.name}
               selectedMessageId={quotedMessage?.id ?? null}
               onSelectMessage={(item) =>
                 setQuotedMessage((prev) => (prev?.id === item.id ? null : item))
               }
+              onQuoteToNotes={handleQuoteToNotes}
             />
           </Card>
           <LiveSteeringInput
             onSendSteering={sendSteering}
             disabled={sessionEnded}
+            patientName={patientName}
+            characterName={character?.name}
             quotedMessage={quotedMessage}
             onClearQuote={() => setQuotedMessage(null)}
           />
         </div>
 
-        {/* Side therapist-friendly panel */}
-        <div className="flex flex-col gap-3 overflow-y-auto">
-          {/* Character live state — concise & human-readable */}
-          <Card padding="md" className="border-gray-100">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-therapy-soft flex items-center justify-center">
+        {/* Side panel: Character State + Tabbed Focus/Notes */}
+        <div className="flex flex-col gap-4 min-h-0">
+          {/* Character live state — DB-backed display names only */}
+          <Card padding="md" className="border-gray-200 shrink-0">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-therapy-soft flex items-center justify-center shrink-0">
                   <Sparkles className="w-4 h-4 text-therapy-medium" />
                 </div>
-                <h2 className="text-sm font-semibold text-gray-900">מצב הדמות עכשיו</h2>
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold text-gray-900 truncate">
+                    מצב הדמות עכשיו
+                  </h2>
+                  {character?.name && (
+                    <p className="text-xs text-gray-500 truncate">{character.name}</p>
+                  )}
+                </div>
               </div>
-              <span className="text-[11px] text-gray-400">
+              <span className="text-xs text-gray-500 shrink-0">
                 {messages.length} הודעות
               </span>
             </div>
 
-            <div className="rounded-xl bg-gray-50 border border-gray-100 px-3.5 py-2.5 flex items-center gap-2.5">
+            <div className="rounded-xl bg-gray-50 border border-gray-200 px-4 py-3 flex items-center gap-3">
               <span
                 className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                  isConnected ? 'bg-therapy-medium animate-pulse-soft' : 'bg-gray-300'
+                  isConnected && !sessionEnded
+                    ? 'bg-therapy-medium animate-pulse-soft'
+                    : 'bg-gray-300'
                 }`}
               />
-              <span className="text-sm font-medium text-gray-800">
-                {latestAnimationTriggerId
-                  ? formatAnimationLabel(latestAnimationTriggerId)
-                  : isConnected
-                  ? 'מוכנה לשיחה'
-                  : 'ממתינה לחיבור'}
+              <span className="text-base font-medium text-gray-800">
+                {liveCharacterStateLabel}
               </span>
             </div>
           </Card>
 
-          {/* Session plan — only what the therapist needs during the live talk */}
-          {sessionInfo &&
-            (sessionInfo.sessionGoals ||
-              sessionInfo.focusTopics ||
-              sessionInfo.sensitiveBoundaries) && (
-              <Card padding="md" className="border-gray-100">
-                <h2 className="text-sm font-semibold text-gray-900 mb-3">
-                  מיקוד המפגש
-                </h2>
-                <div className="space-y-2.5 text-xs">
-                  {sessionInfo.sessionGoals && (
-                    <div className="rounded-xl bg-therapy-soft/45 border border-therapy-soft p-3">
-                      <div className="flex items-center gap-1.5 font-semibold text-therapy-strong mb-1">
-                        <Target className="w-3.5 h-3.5 shrink-0" />
-                        <span>מטרה</span>
-                      </div>
-                      <p className="text-gray-700 leading-relaxed whitespace-pre-wrap">
-                        {sessionInfo.sessionGoals}
-                      </p>
-                    </div>
-                  )}
+          {/* Clean 2-Tab Card: Session Focus | Live Therapist Notes */}
+          <Card padding="md" className="flex-1 min-h-0 flex flex-col border-gray-200">
+            <div
+              role="tablist"
+              aria-label="הערות ופרטי מפגש"
+              className="grid grid-cols-2 gap-1.5 p-1 bg-gray-100 rounded-xl mb-4 shrink-0"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={sideTab === 'notes'}
+                onClick={() => setSideTab('notes')}
+                className={`py-2 px-3 rounded-lg text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5 ${
+                  sideTab === 'notes'
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5 shrink-0" />
+                <span>הערות מטפל</span>
+                {hasUnsavedNotes && (
+                  <span
+                    className="w-2 h-2 rounded-full bg-amber-500 shrink-0"
+                    title="יש שינויים שלא נשמרו"
+                  />
+                )}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={sideTab === 'focus'}
+                onClick={() => setSideTab('focus')}
+                className={`py-2 px-3 rounded-lg text-sm font-semibold transition-colors ${
+                  sideTab === 'focus'
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                מיקוד המפגש
+              </button>
+            </div>
 
-                  {sessionInfo.focusTopics && (
-                    <div className="rounded-xl bg-brand-50/70 border border-brand-100 p-3">
-                      <div className="flex items-center gap-1.5 font-semibold text-brand-700 mb-1">
-                        <Compass className="w-3.5 h-3.5 shrink-0" />
-                        <span>נושאים לשיחה</span>
+            {sideTab === 'focus' ? (
+              <div className="flex-1 overflow-y-auto space-y-3 text-sm sm:text-base">
+                {hasFocusContent ? (
+                  <>
+                    {sessionInfo?.sessionGoals && (
+                      <div className="rounded-xl bg-therapy-soft/45 border border-purple-200 p-3.5">
+                        <div className="flex items-center gap-1.5 text-sm font-semibold text-therapy-strong mb-1">
+                          <Target className="w-4 h-4 shrink-0" />
+                          <span>מטרה</span>
+                        </div>
+                        <p className="text-gray-700 leading-relaxed whitespace-pre-wrap">
+                          {sessionInfo.sessionGoals}
+                        </p>
                       </div>
-                      <p className="text-gray-700 leading-relaxed whitespace-pre-wrap">
-                        {sessionInfo.focusTopics}
-                      </p>
-                    </div>
-                  )}
+                    )}
 
-                  {sessionInfo.sensitiveBoundaries && (
-                    <div className="rounded-xl bg-rose-50/80 border border-rose-200/80 p-3">
-                      <div className="flex items-center gap-1.5 font-semibold text-rose-700 mb-1">
-                        <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-                        <span>גבולות רגישים</span>
+                    {sessionInfo?.focusTopics && (
+                      <div className="rounded-xl bg-gray-50 border border-gray-200 p-3.5">
+                        <div className="flex items-center gap-1.5 text-sm font-semibold text-gray-800 mb-1">
+                          <Compass className="w-4 h-4 text-therapy-medium shrink-0" />
+                          <span>נושאים לשיחה</span>
+                        </div>
+                        <p className="text-gray-700 leading-relaxed whitespace-pre-wrap">
+                          {sessionInfo.focusTopics}
+                        </p>
                       </div>
-                      <p className="text-rose-900/90 leading-relaxed whitespace-pre-wrap">
-                        {sessionInfo.sensitiveBoundaries}
-                      </p>
-                    </div>
+                    )}
+
+                    {sessionInfo?.sensitiveBoundaries && (
+                      <div className="rounded-xl bg-amber-50/70 border border-amber-200 p-3.5">
+                        <div className="flex items-center gap-1.5 text-sm font-semibold text-amber-900 mb-1">
+                          <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0" />
+                          <span>גבולות רגישים</span>
+                        </div>
+                        <p className="text-amber-950 leading-relaxed whitespace-pre-wrap">
+                          {sessionInfo.sensitiveBoundaries}
+                        </p>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-sm text-gray-500 text-center py-8">
+                    לא הוגדר מיקוד למפגש זה.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="flex-1 min-h-0 flex flex-col space-y-3">
+                <div className="flex items-center justify-between gap-2 text-xs shrink-0">
+                  <span className="text-gray-500">
+                    לציטוט דברי {patientName || 'הילד/ה'}, לחץ על סמל הפתק בתמלול
+                  </span>
+                  {notesSaved ? (
+                    <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 font-medium shrink-0">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      נשמר
+                    </span>
+                  ) : (
+                    hasUnsavedNotes && (
+                      <span className="text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 font-medium shrink-0">
+                        לא נשמר
+                      </span>
+                    )
                   )}
                 </div>
-              </Card>
+
+                {notesError && (
+                  <div className="bg-red-50 border border-red-200 rounded-xl px-3 py-2 flex items-center gap-2 text-xs text-red-700 shrink-0">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{notesError}</span>
+                  </div>
+                )}
+
+                <textarea
+                  ref={notesTextareaRef}
+                  rows={7}
+                  value={notes}
+                  onChange={(e) => {
+                    setNotes(e.target.value);
+                    if (notesSaved) setNotesSaved(false);
+                    if (notesError) setNotesError(null);
+                  }}
+                  placeholder="רשום הערות ותובנות תוך כדי המפגש..."
+                  className="flex-1 min-h-[160px] w-full border border-gray-300 rounded-xl p-3.5 text-base bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-therapy-medium transition-colors leading-relaxed resize-none"
+                />
+
+                <div className="flex justify-end shrink-0">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="md"
+                    loading={savingNotes}
+                    disabled={!hasUnsavedNotes || savingNotes || !sessionId}
+                    icon={<Save className="w-4 h-4" />}
+                    onClick={() => void handleSaveNotes()}
+                  >
+                    שמור הערות
+                  </Button>
+                </div>
+              </div>
             )}
+          </Card>
         </div>
       </div>
     </div>

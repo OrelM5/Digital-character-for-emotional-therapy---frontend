@@ -6,6 +6,11 @@ import type {
   UpdatePatientRequest,
 } from '@/types/patient.types';
 
+export interface PatientWithMeta {
+  patient: Patient;
+  lastSessionDate: string | null;
+}
+
 function normalizePatient(
   raw: Partial<Patient> & { id: string; displayAlias: string; age: number },
 ): Patient {
@@ -27,32 +32,40 @@ function normalizePatient(
   };
 }
 
-function filterPatients(list: Patient[], search?: string): Patient[] {
+function matchesSearch(patient: Patient, search?: string): boolean {
   const term = (search || '').trim().toLowerCase();
-  if (!term) {
-    return list;
-  }
-  return list.filter((patient) => {
-    const inAlias = patient.displayAlias.toLowerCase().includes(term);
-    const inPersonal = patient.personalDetails.toLowerCase().includes(term);
-    const inBackground = patient.emotionalBackground.toLowerCase().includes(term);
-    const inInterests = patient.interestsAndSafeTopics.toLowerCase().includes(term);
-    return inAlias || inPersonal || inBackground || inInterests;
-  });
+  if (!term) return true;
+  const inAlias = patient.displayAlias.toLowerCase().includes(term);
+  const inPersonal = patient.personalDetails.toLowerCase().includes(term);
+  const inBackground = patient.emotionalBackground.toLowerCase().includes(term);
+  const inInterests = patient.interestsAndSafeTopics.toLowerCase().includes(term);
+  return inAlias || inPersonal || inBackground || inInterests;
 }
 
-export async function getPatients(search?: string): Promise<Patient[]> {
+export async function getPatientsWithMeta(search?: string): Promise<PatientWithMeta[]> {
   const { data: summaries } = await apiClient.get<PatientSummary[]>('/patients');
-  const fullPatients = await Promise.all(
+  const enriched = await Promise.all(
     summaries.map(async (summary) => {
       try {
-        return await getPatientById(summary.id);
+        const patient = await getPatientById(summary.id);
+        return {
+          patient,
+          lastSessionDate: summary.lastSessionDate ?? null,
+        };
       } catch {
-        return normalizePatient(summary);
+        return {
+          patient: normalizePatient(summary),
+          lastSessionDate: summary.lastSessionDate ?? null,
+        };
       }
     }),
   );
-  return filterPatients(fullPatients, search);
+  return enriched.filter((item) => matchesSearch(item.patient, search));
+}
+
+export async function getPatients(search?: string): Promise<Patient[]> {
+  const items = await getPatientsWithMeta(search);
+  return items.map((item) => item.patient);
 }
 
 export async function getPatientById(id: string): Promise<Patient> {
@@ -75,6 +88,7 @@ export async function updatePatient(
 
 export const patientsApi = {
   getPatients,
+  getPatientsWithMeta,
   getPatientById,
   createPatient,
   updatePatient,

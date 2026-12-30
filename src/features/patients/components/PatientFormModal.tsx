@@ -1,16 +1,14 @@
-import { useState, useEffect, useMemo, type FormEvent } from 'react';
-import { X, UserPlus, UserCheck, Sparkles, Shield, AlertCircle } from 'lucide-react';
+import { useState, useEffect, type FormEvent } from 'react';
+import { X, UserPlus, UserCheck, Shield, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import type { Patient, CreatePatientRequest } from '@/types/patient.types';
-import type { Character } from '@/types/character.types';
 
 export interface PatientFormModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: CreatePatientRequest) => Promise<void> | void;
   patient?: Patient | null;
-  availableCharacters?: Character[];
   loading?: boolean;
 }
 
@@ -19,15 +17,9 @@ export function PatientFormModal({
   onClose,
   onSubmit,
   patient,
-  availableCharacters,
   loading = false,
 }: PatientFormModalProps) {
   const isEditMode = Boolean(patient);
-
-  const characterOptions = useMemo(
-    () => (availableCharacters ?? []).map((c) => ({ id: c.id, label: c.name })),
-    [availableCharacters],
-  );
 
   const [displayAlias, setDisplayAlias] = useState('');
   const [personalDetails, setPersonalDetails] = useState('');
@@ -36,7 +28,6 @@ export function PatientFormModal({
   const [interestsAndSafeTopics, setInterestsAndSafeTopics] = useState('');
   const [longTermGoals, setLongTermGoals] = useState('');
   const [therapistNotes, setTherapistNotes] = useState('');
-  const [preferredCharacterIds, setPreferredCharacterIds] = useState<string[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -50,7 +41,6 @@ export function PatientFormModal({
       setInterestsAndSafeTopics(patient.interestsAndSafeTopics);
       setLongTermGoals(patient.longTermGoals);
       setTherapistNotes(patient.therapistNotes || '');
-      setPreferredCharacterIds(patient.preferredCharacterIds || []);
     } else {
       setDisplayAlias('');
       setPersonalDetails('');
@@ -59,7 +49,6 @@ export function PatientFormModal({
       setInterestsAndSafeTopics('');
       setLongTermGoals('');
       setTherapistNotes('');
-      setPreferredCharacterIds([]);
     }
     setErrors({});
     setSubmitError(null);
@@ -76,12 +65,6 @@ export function PatientFormModal({
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
-
-  const togglePreferredCharacter = (charId: string) => {
-    setPreferredCharacterIds((prev) =>
-      prev.includes(charId) ? prev.filter((id) => id !== charId) : [...prev, charId],
-    );
-  };
 
   const validate = (): boolean => {
     const newErrors: Record<string, string> = {};
@@ -121,7 +104,7 @@ export function PatientFormModal({
       interestsAndSafeTopics: interestsAndSafeTopics.trim(),
       longTermGoals: longTermGoals.trim(),
       therapistNotes: therapistNotes.trim(),
-      preferredCharacterIds,
+      preferredCharacterIds: patient?.preferredCharacterIds ?? [],
     };
 
     try {
@@ -145,41 +128,45 @@ export function PatientFormModal({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="patient-form-modal-title"
         className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-gray-100 flex flex-col max-h-[92vh] overflow-hidden text-right"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50/70">
+        <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 bg-gray-50/70">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-therapy-soft text-therapy-medium flex items-center justify-center font-bold">
+            <div className="w-11 h-11 rounded-xl bg-therapy-soft text-therapy-medium flex items-center justify-center font-bold">
               {isEditMode ? (
-                <UserCheck className="w-5 h-5 text-therapy-medium" />
+                <UserCheck className="w-6 h-6 text-therapy-medium" />
               ) : (
-                <UserPlus className="w-5 h-5 text-therapy-medium" />
+                <UserPlus className="w-6 h-6 text-therapy-medium" />
               )}
             </div>
             <div>
-              <h2 className="text-lg font-bold text-gray-900">
+              <h2 id="patient-form-modal-title" className="text-xl font-bold text-gray-900">
                 {isEditMode ? 'עריכת פרטי מטופל' : 'הוספת מטופל חדש'}
               </h2>
-              <p className="text-xs text-gray-500">
-                פרטי הילד/ה, הרקע הרגשי וההעדפות להתאמת דמות הטיפול התלת-ממדית
+              <p className="text-sm text-gray-500 mt-0.5">
+                פרטי הילד/ה והרקע הרגשי לניהול התהליך הטיפולי
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
+            className="inline-flex items-center justify-center w-10 h-10 rounded-xl border border-gray-200 bg-white text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors shrink-0"
             title="סגור"
+            aria-label="סגור"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-6">
           {submitError && (
-            <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-center gap-2 text-xs text-red-700">
-              <AlertCircle className="w-4 h-4 shrink-0" />
+            <div className="bg-red-50 border border-red-200 rounded-xl p-3.5 flex items-center gap-2.5 text-sm text-red-700">
+              <AlertCircle className="w-5 h-5 shrink-0" />
               <span>{submitError}</span>
             </div>
           )}
@@ -187,8 +174,8 @@ export function PatientFormModal({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="md:col-span-2">
               <Input
-                label="כינוי / שם פרטי לשיחה עם הדמות *"
-                placeholder="לדוגמה: איתמר"
+                label="כינוי / שם פרטי לתצוגה"
+                placeholder="לדוגמה: דניאל"
                 value={displayAlias}
                 onChange={(e) => setDisplayAlias(e.target.value)}
                 error={errors.displayAlias}
@@ -196,7 +183,7 @@ export function PatientFormModal({
             </div>
             <div className="md:col-span-1">
               <Input
-                label="גיל (3-18) *"
+                label="גיל (3-18)"
                 type="number"
                 min={3}
                 max={18}
@@ -211,15 +198,15 @@ export function PatientFormModal({
           </div>
 
           <div>
-            <div className="flex items-center gap-1.5 mb-1">
-              <Shield className="w-3.5 h-3.5 text-amber-600" />
-              <span className="text-xs text-amber-700 font-medium">
-                שדה חסוי — נשמר למטפל בלבד ואינו נשלח למודל ה-AI
+            <div className="flex items-center gap-1.5 mb-1.5">
+              <Shield className="w-4 h-4 text-amber-600" />
+              <span className="text-sm text-amber-700 font-medium">
+                שדה חסוי — נשמר למטפל בלבד ואינו נשלח למערכת השיחה
               </span>
             </div>
             <Input
-              label="פרטים אישיים מלאים (שם מלא ורקע משפחתי) *"
-              placeholder="לדוגמה: איתמר לוי, תלמיד כיתה ב׳, בן בכור..."
+              label="פרטים אישיים מלאים (שם מלא ורקע משפחתי)"
+              placeholder="שם מלא, כיתה ורקע משפחתי רלוונטי..."
               value={personalDetails}
               onChange={(e) => setPersonalDetails(e.target.value)}
               error={errors.personalDetails}
@@ -228,48 +215,18 @@ export function PatientFormModal({
 
           <Input
             as="textarea"
-            label="תחומי עניין ונושאים בטוחים *"
-            placeholder="לדוגמה: לגו והרכבות, ציור קומיקס, דינוזאורים, משחקי חלל..."
+            label="תחומי עניין ונושאים בטוחים"
+            placeholder="תחביבים, משחקים או נושאי שיחה שנעימים לילד/ה..."
             value={interestsAndSafeTopics}
             onChange={(e) => setInterestsAndSafeTopics(e.target.value)}
             error={errors.interestsAndSafeTopics}
             rows={2}
           />
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-therapy-medium" />
-              דמויות מועדפות
-            </label>
-            {characterOptions.length === 0 ? (
-              <p className="text-xs text-gray-400">אין דמויות זמינות כרגע</p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {characterOptions.map((char) => {
-                  const selected = preferredCharacterIds.includes(char.id);
-                  return (
-                    <button
-                      key={char.id}
-                      type="button"
-                      onClick={() => togglePreferredCharacter(char.id)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
-                        selected
-                          ? 'bg-therapy-medium text-white border-therapy-medium'
-                          : 'bg-white text-gray-700 border-gray-300 hover:border-therapy-medium'
-                      }`}
-                    >
-                      {char.label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
           <Input
             as="textarea"
-            label="רקע רגשי וקשיים עיקריים *"
-            placeholder="תאר את הרקע הרגשי של המטופל/ת, קשיים עיקריים וטריגרים רלוונטיים..."
+            label="רקע רגשי וקשיים עיקריים"
+            placeholder="תיאור הרקע הרגשי, קשיים עיקריים וטריגרים רלוונטיים..."
             value={emotionalBackground}
             onChange={(e) => setEmotionalBackground(e.target.value)}
             error={errors.emotionalBackground}
@@ -278,7 +235,7 @@ export function PatientFormModal({
 
           <Input
             as="textarea"
-            label="מטרות טיפוליות ארוכות טווח *"
+            label="מטרות טיפוליות ארוכות טווח"
             placeholder="יעדים מרכזיים בתהליך הטיפולי..."
             value={longTermGoals}
             onChange={(e) => setLongTermGoals(e.target.value)}
@@ -288,17 +245,18 @@ export function PatientFormModal({
 
           <Input
             as="textarea"
-            label="הערות שוטפות של המטפל"
-            placeholder="רשמים ממפגשים, תובנות, נקודות לחיזוק (אופציונלי)..."
+            label="הערות מטפל (אופציונלי)"
+            placeholder="רשמים ממפגשים, תובנות, נקודות לחיזוק..."
             value={therapistNotes}
             onChange={(e) => setTherapistNotes(e.target.value)}
             rows={2}
           />
 
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
+          <div className="flex items-center justify-end gap-3 pt-5 border-t border-gray-100">
             <Button
               type="button"
               variant="secondary"
+              size="lg"
               onClick={onClose}
               disabled={isProcessing}
             >
@@ -307,12 +265,13 @@ export function PatientFormModal({
             <Button
               type="submit"
               variant="primary"
+              size="lg"
               loading={isProcessing}
               icon={
                 isEditMode ? (
-                  <UserCheck className="w-4 h-4" />
+                  <UserCheck className="w-5 h-5" />
                 ) : (
-                  <UserPlus className="w-4 h-4" />
+                  <UserPlus className="w-5 h-5" />
                 )
               }
             >

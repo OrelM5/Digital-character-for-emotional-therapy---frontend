@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  useId,
   type InputHTMLAttributes,
   type TextareaHTMLAttributes,
   type ReactNode,
@@ -20,14 +21,19 @@ type InputProps = BaseProps &
   );
 
 const BASE_CLASSES =
-  'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed transition-colors';
+  'w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-therapy-medium focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed transition-colors';
 
 export const Input = forwardRef<HTMLInputElement | HTMLTextAreaElement, InputProps>(
-  ({ label, error, hint, icon, as: Tag = 'input', className = '', ...rest }, ref) => {
+  ({ label, error, hint, icon, as: Tag = 'input', className = '', id, ...rest }, ref) => {
+    const generatedId = useId();
+    const inputId = id ?? generatedId;
+
     return (
       <div className="w-full">
         {label && (
-          <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
+          <label htmlFor={inputId} className="block text-sm font-medium text-gray-700 mb-1">
+            {label}
+          </label>
         )}
         <div className="relative">
           {icon && (
@@ -37,6 +43,7 @@ export const Input = forwardRef<HTMLInputElement | HTMLTextAreaElement, InputPro
           )}
           {Tag === 'textarea' ? (
             <textarea
+              id={inputId}
               ref={ref as React.Ref<HTMLTextAreaElement>}
               className={[BASE_CLASSES, icon ? 'pr-9' : '', error ? 'border-red-500' : '', className].join(' ')}
               rows={3}
@@ -44,6 +51,7 @@ export const Input = forwardRef<HTMLInputElement | HTMLTextAreaElement, InputPro
             />
           ) : (
             <input
+              id={inputId}
               ref={ref as React.Ref<HTMLInputElement>}
               className={[BASE_CLASSES, icon ? 'pr-9' : '', error ? 'border-red-500' : '', className].join(' ')}
               {...(rest as InputHTMLAttributes<HTMLInputElement>)}
