@@ -1,6 +1,9 @@
+import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { useAuthStore } from '@/core/store/useAuthStore';
-import { MainLayout } from '@/components/layout/MainLayout';
+import { WifiOff } from 'lucide-react';
+import { ProtectedRoute } from '@/core/routes/ProtectedRoute';
+import { NotFoundPage } from '@/core/routes/NotFoundPage';
+import { useNetworkStore } from '@/core/store/useNetworkStore';
 
 // Auth
 import { LoginPage } from '@/core/auth/LoginPage';
@@ -15,26 +18,50 @@ import { SessionArchivePage } from '@/features/history/SessionArchivePage';
 // Live Session (Yishai)
 import { LiveControlRoomPage } from '@/live-session/LiveControlRoomPage';
 
-// ── Private Route Guard & Layout Wrapper ─────────────────────────────────
-function ProtectedLayout() {
-  const { isAuthenticated, therapist, logout } = useAuthStore();
-
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
-  return <MainLayout therapistName={therapist?.fullName} onLogout={logout} />;
-}
-
 // ── Router ─────────────────────────────────────────────────────────────────
 export function AppRouter() {
+  const isOnline = useNetworkStore((state) => state.isOnline);
+  const setOnline = useNetworkStore((state) => state.setOnline);
+
+  useEffect(() => {
+    function handleOnline() {
+      setOnline(true);
+    }
+    function handleOffline() {
+      setOnline(false);
+    }
+
+    setOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [setOnline]);
+
   return (
     <BrowserRouter>
+      {!isOnline && (
+        <div
+          dir="rtl"
+          role="alert"
+          className="bg-red-600 text-white px-4 py-2 text-xs font-medium flex items-center justify-center gap-2"
+        >
+          <WifiOff className="w-4 h-4 shrink-0" />
+          <span>
+            אין חיבור לאינטרנט — חלק מהפעולות לא יהיו זמינות עד לחידוש החיבור
+          </span>
+        </div>
+      )}
+
       <Routes>
         {/* Public */}
         <Route path="/login" element={<LoginPage />} />
 
         {/* Protected – wrapped in MainLayout */}
-        <Route element={<ProtectedLayout />}>
+        <Route element={<ProtectedRoute />}>
           <Route index element={<Navigate to="/patients" replace />} />
           <Route path="/patients" element={<PatientsListPage />} />
           <Route path="/patients/:patientId" element={<PatientCardPage />} />
@@ -44,8 +71,8 @@ export function AppRouter() {
           <Route path="/profile" element={<TherapistProfilePage />} />
         </Route>
 
-        {/* Fallback */}
-        <Route path="*" element={<Navigate to="/" replace />} />
+        {/* 404 Fallback */}
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>
   );

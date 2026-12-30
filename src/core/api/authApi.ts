@@ -13,16 +13,12 @@ export async function loginTherapist(payload: LoginRequest): Promise<AuthRespons
 }
 
 export async function registerTherapist(payload: RegisterRequest): Promise<AuthResponse> {
-  const body: {
-    email: string;
-    password: string;
-    fullName: string;
-    specialty?: string;
-  } = {
+  const body: RegisterRequest = {
     email: payload.email,
     password: payload.password,
     fullName: payload.fullName,
     ...(payload.specialty ? { specialty: payload.specialty } : {}),
+    ...(payload.licenseNumber ? { licenseNumber: payload.licenseNumber } : {}),
   };
   const response = await apiClient.post<AuthResponse>('/auth/register', body);
   return response.data;
@@ -36,9 +32,12 @@ export async function getCurrentTherapist(): Promise<Therapist> {
 export async function updateCurrentTherapist(
   payload: UpdateTherapistProfileRequest,
 ): Promise<Therapist> {
-  const body: { fullName?: string; specialty?: string } = {
-    fullName: payload.fullName,
+  const body: UpdateTherapistProfileRequest = {
+    ...(payload.fullName !== undefined ? { fullName: payload.fullName } : {}),
     ...(payload.specialty !== undefined ? { specialty: payload.specialty } : {}),
+    ...(payload.therapeuticPreferences !== undefined
+      ? { therapeuticPreferences: payload.therapeuticPreferences }
+      : {}),
   };
   const response = await apiClient.put<Therapist>('/therapists/me', body);
   return response.data;

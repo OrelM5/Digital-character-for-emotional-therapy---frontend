@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import {
   LogIn,
   UserPlus,
   Heart,
   AlertCircle,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { useAuthStore } from '@/core/store/useAuthStore';
 import { loginTherapist, registerTherapist } from '@/core/api/authApi';
@@ -14,6 +16,54 @@ import { Input } from '@/components/ui/Input';
 import { Card } from '@/components/ui/Card';
 
 type AuthMode = 'login' | 'register';
+
+interface RedirectLocationState {
+  from?: {
+    pathname: string;
+    search?: string;
+  };
+}
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function resolvePostLoginTarget(state: unknown): string {
+  if (typeof state !== 'object' || state === null || !('from' in state)) {
+    return '/patients';
+  }
+  const { from } = state as RedirectLocationState;
+  if (!from?.pathname || from.pathname === '/login') {
+    return '/patients';
+  }
+  return `${from.pathname}${from.search ?? ''}`;
+}
+
+function validateAuthInputs(
+  mode: AuthMode,
+  email: string,
+  password: string,
+  fullName: string,
+): string | null {
+  if (mode === 'register' && !fullName.trim()) {
+    return 'יש להזין שם מלא.';
+  }
+
+  const trimmedEmail = email.trim();
+  if (!trimmedEmail) {
+    return 'יש להזין כתובת אימייל.';
+  }
+  if (!EMAIL_REGEX.test(trimmedEmail)) {
+    return 'כתובת האימייל שהוזנה אינה תקינה.';
+  }
+
+  if (password.trim().length === 0) {
+    return 'יש להזין סיסמה.';
+  }
+  if (mode === 'register' && password.length < 6) {
+    return 'הסיסמה חייבת להכיל לפחות 6 תווים.';
+  }
+
+  return null;
+}
 
 function extractAuthErrorMessage(err: unknown, mode: AuthMode): string {
   if (axios.isAxiosError<{ message?: string; error?: string }>(err)) {
@@ -40,11 +90,13 @@ function extractAuthErrorMessage(err: unknown, mode: AuthMode): string {
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const setAuth = useAuthStore((state) => state.setAuth);
 
   const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState('');
   const [specialty, setSpecialty] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -57,6 +109,12 @@ export function LoginPage() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    const validationError = validateAuthInputs(mode, email, password, fullName);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
     setError(null);
     setSubmitting(true);
 
@@ -74,8 +132,9 @@ export function LoginPage() {
               specialty: specialty.trim() || undefined,
             });
 
-      setAuth(authResponse.accessToken, authResponse.therapist);
-      navigate('/patients', { replace: true });
+      setAuth(authResponse.accessToken, authResponse.therapist, authResponse.expiresIn);
+      const targetPath = resolvePostLoginTarget(location.state);
+      navigate(targetPath, { replace: true });
     } catch (err) {
       setError(extractAuthErrorMessage(err, mode));
     } finally {
@@ -128,14 +187,17 @@ export function LoginPage() {
 
         {/* Error Alert */}
         {error && (
-          <div className="mb-4 bg-red-50 border border-red-200 rounded-xl p-3 flex items-start gap-2 text-xs text-red-700">
+          <div
+            role="alert"
+            className="mb-4 bg-red-50 border border-red-200 rounded-xl p-3 flex items-start gap-2 text-xs text-red-700"
+          >
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
         )}
 
         {/* Login / Register Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {mode === 'register' && (
             <>
               <Input
@@ -166,16 +228,40 @@ export function LoginPage() {
             dir="ltr"
             placeholder="therapist@example.com"
           />
-          <Input
-            label="סיסמה *"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-            dir="ltr"
-            placeholder="••••••••"
-          />
+
+          <div>
+            <label
+              htmlFor="login-password"
+              className="block text-sm font-medium text-gray-700 mb-1"
+            >
+              סיסמה *
+            </label>
+            <div className="relative">
+              <Input
+                id="login-password"
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                dir="ltr"
+                placeholder="••••••••"
+                className="pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'הסתר סיסמה' : 'הצג סיסמה'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 focus:outline-none focus:text-therapy-medium rounded"
+              >
+                {showPassword ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
+              </button>
+            </div>
+          </div>
 
           <Button
             type="submit"

@@ -5,7 +5,13 @@ export const DEFAULT_API_BASE_URL =
   'https://team2-core-data-service-production.up.railway.app';
 
 function resolveApiBaseUrl(): string {
-  const raw = (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).trim();
+  const envBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').trim();
+
+  if (!envBaseUrl && import.meta.env.DEV) {
+    return '/api/v1';
+  }
+
+  const raw = envBaseUrl || DEFAULT_API_BASE_URL;
   const cleaned = raw.replace(/\/+$/, '');
   if (cleaned.endsWith('/api/v1')) {
     return cleaned;
