@@ -50,7 +50,9 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401) {
       const requestUrl = error.config?.url ?? '';
       const isAuthRequest =
-        requestUrl.includes('/auth/login') || requestUrl.includes('/auth/register');
+        requestUrl.includes('/auth/login') ||
+        requestUrl.includes('/auth/register') ||
+        requestUrl.includes('/therapists/me/password');
       const isOnLoginPage = window.location.pathname === '/login';
 
       if (!isAuthRequest && !isOnLoginPage) {

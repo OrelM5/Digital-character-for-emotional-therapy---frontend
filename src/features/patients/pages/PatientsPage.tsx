@@ -148,7 +148,7 @@ export function PatientsPage({ onStartSession, onViewHistory }: PatientsPageProp
           />
         </div>
 
-        <div className="text-sm text-ink-muted self-center whitespace-nowrap tabular-nums">
+        <div className="text-sm text-ink-muted self-start sm:self-center whitespace-nowrap tabular-nums">
           סה״כ <span className="font-semibold text-ink">{patients.length}</span> מטופלים
         </div>
       </div>
@@ -246,11 +246,11 @@ export function PatientsPage({ onStartSession, onViewHistory }: PatientsPageProp
                 </div>
 
                 {/* Streamlined Actions */}
-                <div className="flex flex-wrap items-center gap-2 pt-4 border-t border-line">
+                <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 pt-4 border-t border-line">
                   <Button
                     variant="primary"
                     size="md"
-                    className="flex-1 min-w-[130px]"
+                    className="col-span-2 sm:flex-1 sm:min-w-[130px]"
                     icon={<PlayCircle className="w-4 h-4" />}
                     onClick={() => handleStartSession(patient.id)}
                   >

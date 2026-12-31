@@ -71,8 +71,8 @@ export function printSessionSummary(data: PrintableSessionSummary): void {
       @page { margin: 18mm; }
       * { box-sizing: border-box; }
       body {
-        font-family: 'Rubik', 'Assistant', Arial, sans-serif;
-        color: #111827;
+        font-family: 'Rubik', Arial, sans-serif;
+        color: #182226;
         background: #ffffff;
         margin: 0;
         padding: 0;
@@ -80,47 +80,47 @@ export function printSessionSummary(data: PrintableSessionSummary): void {
         font-size: 14px;
       }
       header {
-        border-bottom: 2px solid #7c3aed;
+        border-bottom: 2px solid #0f766e;
         padding-bottom: 14px;
         margin-bottom: 22px;
       }
       .brand {
         font-size: 12px;
         font-weight: 600;
-        color: #5b21b6;
+        color: #115e59;
         margin: 0 0 6px 0;
       }
       h1 {
         font-size: 24px;
         font-weight: 700;
         margin: 0 0 6px 0;
-        color: #111827;
+        color: #182226;
       }
       .meta {
         font-size: 13px;
-        color: #4b5563;
+        color: #5d6b71;
         margin: 0;
       }
       .section {
         margin-bottom: 18px;
         padding: 14px 16px;
-        border: 1px solid #e5e7eb;
+        border: 1px solid #e0ddd5;
         border-radius: 10px;
         page-break-inside: avoid;
       }
       .section h2 {
         font-size: 14px;
         font-weight: 700;
-        color: #374151;
+        color: #445258;
         margin: 0 0 8px 0;
       }
       .section p {
         margin: 0;
         white-space: pre-wrap;
-        color: #111827;
+        color: #182226;
       }
       .empty {
-        color: #6b7280;
+        color: #5d6b71;
         font-style: italic;
         padding: 20px 0;
       }

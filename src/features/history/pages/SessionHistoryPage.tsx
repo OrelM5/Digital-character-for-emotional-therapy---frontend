@@ -9,6 +9,7 @@ import {
   ArrowUpDown,
   X,
   Radio,
+  ChevronDown,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -282,12 +283,14 @@ export function SessionHistoryPage({
       <Card padding="md" className="space-y-3.5">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
           {/* Patient Select */}
-          <div className="md:col-span-4">
+          <div className="md:col-span-4 relative">
             <select
+              id="history-patient-filter"
+              name="patientId"
               aria-label="סינון לפי מטופל"
               value={selectedPatientId}
               onChange={(e) => handlePatientFilterChange(e.target.value)}
-              className="w-full border border-line-strong rounded-xl px-3.5 py-2.5 text-sm bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-therapy-medium/30 focus:border-therapy-medium transition-colors"
+              className="w-full appearance-none border border-line-strong rounded-xl ps-3.5 pe-10 py-2.5 text-sm bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-therapy-medium/30 focus:border-therapy-medium transition-colors"
             >
               <option value="">כל המטופלים</option>
               {patients.map((p) => (
@@ -296,11 +299,17 @@ export function SessionHistoryPage({
                 </option>
               ))}
             </select>
+            <ChevronDown
+              className="w-4 h-4 text-ink-muted pointer-events-none absolute end-3 top-1/2 -translate-y-1/2"
+              aria-hidden="true"
+            />
           </div>
 
           {/* Search Input */}
           <div className="md:col-span-8">
             <Input
+              id="history-search"
+              name="historySearch"
               aria-label="חיפוש בהיסטוריית המפגשים"
               placeholder="חיפוש לפי מטופל, מטרות, סיכום או הערות..."
               value={searchQuery}

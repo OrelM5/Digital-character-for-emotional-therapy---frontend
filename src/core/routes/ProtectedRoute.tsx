@@ -175,10 +175,10 @@ export function ProtectedRoute() {
         <div
           dir="rtl"
           role="status"
-          className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 flex items-center justify-between gap-3"
+          className="bg-status-warning-bg border-b border-status-warning-border px-4 py-2 text-xs text-status-warning-ink flex items-center justify-between gap-3"
         >
           <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+            <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>
               תוקף ההתחברות שלך יפוג בעוד מספר דקות. שמור שינויים והתחבר מחדש.
             </span>
@@ -186,7 +186,7 @@ export function ProtectedRoute() {
           <button
             type="button"
             onClick={logout}
-            className="font-semibold text-amber-900 underline hover:text-amber-700 shrink-0"
+            className="font-semibold underline hover:opacity-80 shrink-0"
           >
             התחבר מחדש
           </button>

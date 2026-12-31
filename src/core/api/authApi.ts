@@ -42,3 +42,17 @@ export async function updateCurrentTherapist(
   const response = await apiClient.put<Therapist>('/therapists/me', body);
   return response.data;
 }
+
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export async function changeTherapistPassword(
+  payload: ChangePasswordRequest,
+): Promise<void> {
+  await apiClient.put('/therapists/me/password', {
+    currentPassword: payload.currentPassword,
+    newPassword: payload.newPassword,
+  });
+}

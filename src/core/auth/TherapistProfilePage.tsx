@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
+import axios from 'axios';
 import {
   Save,
   CheckCircle2,
@@ -10,6 +11,10 @@ import {
   Zap,
   Plus,
   Trash2,
+  Lock,
+  Eye,
+  EyeOff,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useAuthStore } from '@/core/store/useAuthStore';
 import {
@@ -21,6 +26,8 @@ import {
 import {
   getCurrentTherapist,
   updateCurrentTherapist,
+  loginTherapist,
+  changeTherapistPassword,
 } from '@/core/api/authApi';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -47,6 +54,7 @@ export function TherapistProfilePage() {
   const therapist = useAuthStore((state) => state.therapist);
   const token = useAuthStore((state) => state.token);
   const setTherapist = useAuthStore((state) => state.setTherapist);
+  const setAuth = useAuthStore((state) => state.setAuth);
   const updateProfile = useAuthStore((state) => state.updateProfile);
 
   const theme = usePreferencesStore((state) => state.theme);
@@ -67,10 +75,26 @@ export function TherapistProfilePage() {
   const [error, setError] = useState<string | null>(null);
   const savedTimeoutRef = useRef<number | null>(null);
 
+  const [passwordStep, setPasswordStep] = useState<'verify' | 'update'>('verify');
+  const [verifyingPassword, setVerifyingPassword] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordSuccess, setPasswordSuccess] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const passwordSuccessTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
     return () => {
       if (savedTimeoutRef.current !== null) {
         window.clearTimeout(savedTimeoutRef.current);
+      }
+      if (passwordSuccessTimerRef.current !== null) {
+        window.clearTimeout(passwordSuccessTimerRef.current);
       }
     };
   }, []);
@@ -170,6 +194,115 @@ export function TherapistProfilePage() {
     addQuickSteering(newPresetLabel, newPresetInstruction);
     setNewPresetLabel('');
     setNewPresetInstruction('');
+  }
+
+  function handleCancelPasswordChange() {
+    setPasswordStep('verify');
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowCurrentPassword(false);
+    setShowNewPassword(false);
+    setShowConfirmPassword(false);
+    setPasswordError(null);
+    setPasswordSuccess(false);
+  }
+
+  async function handleVerifyCurrentPassword(e: FormEvent) {
+    e.preventDefault();
+    setPasswordSuccess(false);
+
+    if (!currentPassword) {
+      setPasswordError('יש להזין את הסיסמה הנוכחית.');
+      return;
+    }
+    const email = therapist?.email;
+    if (!email) {
+      setPasswordError('לא ניתן לאמת את פרטי החשבון כרגע.');
+      return;
+    }
+
+    setVerifyingPassword(true);
+    setPasswordError(null);
+    try {
+      const authResponse = await loginTherapist({
+        email,
+        password: currentPassword,
+      });
+      setAuth(authResponse.accessToken, authResponse.therapist, authResponse.expiresIn);
+      setShowCurrentPassword(false);
+      setPasswordStep('update');
+    } catch (err) {
+      if (axios.isAxiosError(err) && err.response?.status === 401) {
+        setPasswordError('הסיסמה הנוכחית שגויה.');
+      } else {
+        setPasswordError('לא ניתן לאמת את הסיסמה כרגע. אנא נסה שוב.');
+      }
+    } finally {
+      setVerifyingPassword(false);
+    }
+  }
+
+  async function handleChangePassword(e: FormEvent) {
+    e.preventDefault();
+    setPasswordSuccess(false);
+
+    if (!newPassword || !confirmPassword) {
+      setPasswordError('יש למלא את כל שדות הסיסמה.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      setPasswordError('הסיסמה החדשה חייבת להכיל לפחות 6 תווים.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('הסיסמאות החדשות אינן תואמות.');
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setPasswordError('הסיסמה החדשה חייבת להיות שונה מהסיסמה הנוכחית.');
+      return;
+    }
+
+    setChangingPassword(true);
+    setPasswordError(null);
+    try {
+      await changeTherapistPassword({ currentPassword, newPassword });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setShowCurrentPassword(false);
+      setShowNewPassword(false);
+      setShowConfirmPassword(false);
+      setPasswordStep('verify');
+      setPasswordSuccess(true);
+      if (passwordSuccessTimerRef.current !== null) {
+        window.clearTimeout(passwordSuccessTimerRef.current);
+      }
+      passwordSuccessTimerRef.current = window.setTimeout(() => {
+        setPasswordSuccess(false);
+        passwordSuccessTimerRef.current = null;
+      }, 4000);
+    } catch (err) {
+      if (axios.isAxiosError<{ message?: string; error?: string }>(err)) {
+        const status = err.response?.status;
+        const serverMessage = err.response?.data?.message || err.response?.data?.error;
+        if (status === 401 || status === 403) {
+          setPasswordStep('verify');
+          setPasswordError('הסיסמה הנוכחית שגויה.');
+        } else if (status === 400) {
+          setPasswordError(serverMessage || 'הסיסמה שהוזנה אינה עומדת בדרישות.');
+        } else if (status === 404 || status === 405) {
+          setPasswordError('שינוי סיסמה עדיין אינו זמין בשרת. אנא נסה שוב מאוחר יותר.');
+        } else {
+          setPasswordError('אירעה שגיאה בשינוי הסיסמה. אנא נסה שוב.');
+        }
+      } else {
+        setPasswordError('אירעה שגיאה בשינוי הסיסמה. אנא נסה שוב.');
+      }
+    } finally {
+      setChangingPassword(false);
+    }
   }
 
   const avatarInitial = (therapist?.fullName || fullName || 'מ').slice(0, 1);
@@ -278,9 +411,198 @@ export function TherapistProfilePage() {
             </form>
           </Card>
 
+          {/* Change Password (2-Step Verification Flow) */}
+          <Card padding="lg" className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Lock className="w-5 h-5 text-therapy-ink shrink-0" aria-hidden="true" />
+                <h2 className="text-lg font-semibold text-ink">שינוי סיסמה</h2>
+              </div>
+
+              {passwordStep === 'update' && (
+                <Badge variant="success" icon={<CheckCircle2 className="w-3.5 h-3.5" />}>
+                  הסיסמה הנוכחית אומתה
+                </Badge>
+              )}
+            </div>
+
+            {passwordStep === 'verify' ? (
+              <form onSubmit={handleVerifyCurrentPassword} className="space-y-4">
+                <input
+                  type="text"
+                  name="username"
+                  autoComplete="username"
+                  value={therapist?.email ?? ''}
+                  readOnly
+                  hidden
+                  aria-hidden="true"
+                  tabIndex={-1}
+                />
+                {passwordError && <Alert variant="error">{passwordError}</Alert>}
+
+                <Input
+                  id="current-password"
+                  label="סיסמה נוכחית"
+                  type={showCurrentPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  dir="ltr"
+                  value={currentPassword}
+                  onChange={(e) => {
+                    setCurrentPassword(e.target.value);
+                    if (passwordError) setPasswordError(null);
+                    if (passwordSuccess) setPasswordSuccess(false);
+                  }}
+                  placeholder="הזן סיסמה נוכחית"
+                  className="py-2.5 text-[15px] rounded-xl"
+                  endAdornment={
+                    <button
+                      type="button"
+                      onClick={() => setShowCurrentPassword((prev) => !prev)}
+                      aria-label={showCurrentPassword ? 'הסתר סיסמה נוכחית' : 'הצג סיסמה נוכחית'}
+                      className="inline-flex items-center justify-center w-9 h-9 text-ink-muted hover:text-ink rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-therapy-medium"
+                    >
+                      {showCurrentPassword ? (
+                        <EyeOff className="w-[18px] h-[18px]" aria-hidden="true" />
+                      ) : (
+                        <Eye className="w-[18px] h-[18px]" aria-hidden="true" />
+                      )}
+                    </button>
+                  }
+                />
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <div>
+                    {passwordSuccess && (
+                      <Badge variant="success" icon={<CheckCircle2 className="w-3.5 h-3.5" />}>
+                        הסיסמה שונתה בהצלחה
+                      </Badge>
+                    )}
+                  </div>
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="md"
+                    loading={verifyingPassword}
+                    disabled={!currentPassword || verifyingPassword}
+                  >
+                    המשך
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleChangePassword} className="space-y-4">
+                <input
+                  type="text"
+                  name="username"
+                  autoComplete="username"
+                  value={therapist?.email ?? ''}
+                  readOnly
+                  hidden
+                  aria-hidden="true"
+                  tabIndex={-1}
+                />
+                {passwordError && <Alert variant="error">{passwordError}</Alert>}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <Input
+                    id="new-password"
+                    label="סיסמה חדשה"
+                    type={showNewPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    dir="ltr"
+                    value={newPassword}
+                    onChange={(e) => {
+                      setNewPassword(e.target.value);
+                      if (passwordError) setPasswordError(null);
+                      if (passwordSuccess) setPasswordSuccess(false);
+                    }}
+                    placeholder="הזן סיסמה חדשה"
+                    hint="לפחות 6 תווים"
+                    className="py-2.5 text-[15px] rounded-xl"
+                    endAdornment={
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPassword((prev) => !prev)}
+                        aria-label={showNewPassword ? 'הסתר סיסמה חדשה' : 'הצג סיסמה חדשה'}
+                        className="inline-flex items-center justify-center w-9 h-9 text-ink-muted hover:text-ink rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-therapy-medium"
+                      >
+                        {showNewPassword ? (
+                          <EyeOff className="w-[18px] h-[18px]" aria-hidden="true" />
+                        ) : (
+                          <Eye className="w-[18px] h-[18px]" aria-hidden="true" />
+                        )}
+                      </button>
+                    }
+                  />
+
+                  <Input
+                    id="confirm-new-password"
+                    label="אימות סיסמה חדשה"
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    dir="ltr"
+                    value={confirmPassword}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      if (passwordError) setPasswordError(null);
+                      if (passwordSuccess) setPasswordSuccess(false);
+                    }}
+                    placeholder="הזן שוב את הסיסמה"
+                    className="py-2.5 text-[15px] rounded-xl"
+                    endAdornment={
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmPassword((prev) => !prev)}
+                        aria-label={
+                          showConfirmPassword ? 'הסתר אימות סיסמה חדשה' : 'הצג אימות סיסמה חדשה'
+                        }
+                        className="inline-flex items-center justify-center w-9 h-9 text-ink-muted hover:text-ink rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-therapy-medium"
+                      >
+                        {showConfirmPassword ? (
+                          <EyeOff className="w-[18px] h-[18px]" aria-hidden="true" />
+                        ) : (
+                          <Eye className="w-[18px] h-[18px]" aria-hidden="true" />
+                        )}
+                      </button>
+                    }
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="md"
+                    disabled={changingPassword}
+                    onClick={handleCancelPasswordChange}
+                  >
+                    ביטול
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="md"
+                    loading={changingPassword}
+                    disabled={!newPassword || !confirmPassword || changingPassword}
+                    icon={<Lock className="w-4 h-4" />}
+                  >
+                    עדכן סיסמה
+                  </Button>
+                </div>
+              </form>
+            )}
+          </Card>
+
           {/* Display & Comfort Preferences (Instant Apply) */}
           <Card padding="lg" className="space-y-6">
-            <h2 className="text-lg font-semibold text-ink">התאמת תצוגה ונוחות</h2>
+            <div className="flex items-center gap-2">
+              <SlidersHorizontal
+                className="w-5 h-5 text-therapy-ink shrink-0"
+                aria-hidden="true"
+              />
+              <h2 className="text-lg font-semibold text-ink">התאמת תצוגה ונוחות</h2>
+            </div>
 
             {/* Text Size */}
             <div className="space-y-2.5">

@@ -47,7 +47,7 @@ export function AppRouter() {
         <div
           dir="rtl"
           role="alert"
-          className="bg-red-600 text-white px-4 py-2 text-xs font-medium flex items-center justify-center gap-2"
+          className="bg-status-danger text-white px-4 py-2 text-xs font-medium flex items-center justify-center gap-2"
         >
           <WifiOff className="w-4 h-4 shrink-0" />
           <span>

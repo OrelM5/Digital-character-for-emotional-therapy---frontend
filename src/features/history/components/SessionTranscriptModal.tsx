@@ -170,8 +170,8 @@ export function SessionTranscriptModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-line bg-surface shrink-0">
-          <div className="flex items-center gap-3.5 min-w-0">
+        <div className="flex items-start sm:items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-line bg-surface shrink-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="w-10 h-10 rounded-xl bg-therapy-soft text-therapy-ink border border-therapy-border flex items-center justify-center shrink-0">
               <MessageSquare className="w-5 h-5" aria-hidden="true" />
             </div>
@@ -213,6 +213,7 @@ export function SessionTranscriptModal({
               type="button"
               variant="secondary"
               size="sm"
+              aria-label="הדפסה או שמירה כ-PDF"
               icon={<Printer className="w-4 h-4" />}
               onClick={() =>
                 printSessionSummary({
@@ -229,7 +230,8 @@ export function SessionTranscriptModal({
                 })
               }
             >
-              הדפסה / PDF
+              <span className="sm:hidden">PDF</span>
+              <span className="hidden sm:inline">הדפסה / PDF</span>
             </Button>
 
             <button
